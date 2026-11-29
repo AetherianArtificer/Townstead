@@ -175,7 +175,8 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
         // Its targets (the enforcing processBuilding and getBlockedResult) are pre-floor-system
         // too: v2 keeps open-air sites out of room scans by storing them apart.
         if (mixinClassName.endsWith("VillageManagerOpenAirRoomMixin")
-                || mixinClassName.endsWith("VillageManagerCaveRoomMixin")) {
+                || mixinClassName.endsWith("VillageManagerCaveRoomMixin")
+                || mixinClassName.endsWith("VillageManagerFullScanSourceMixin")) {
             return !isFloorV2();
         }
         return true;

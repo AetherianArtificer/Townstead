@@ -125,6 +125,7 @@
     "RoomDfuOpenAirExternalMixin",
     "VillageManagerOpenAirRoomMixin",
     "VillageManagerCaveRoomMixin",
+    "VillageManagerFullScanSourceMixin",
     "VillageManagerSpiritRecountMixin",
     "accessor.VillageManagerAccessor",
     "ChunkGeneratorCultureVillagesMixin",

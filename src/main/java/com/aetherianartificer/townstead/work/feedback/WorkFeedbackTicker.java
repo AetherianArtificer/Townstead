@@ -94,6 +94,9 @@ public final class WorkFeedbackTicker {
     private static boolean speak(VillagerEntityMCA villager,
                                  ProfessionFeedbackDocument.Rule rule,
                                  Object[] arguments) {
+        // The dialogue screen takes the talking villager's next chat line as its closing line, so a
+        // work request would cut a conversation short. It waits, unsent, until the player leaves.
+        if (villager.getInteractions().getInteractingPlayer().isPresent()) return false;
         villager.sendChatToAllAround(rule.translation(),
                 arguments == null ? new Object[0] : arguments);
         return true;
