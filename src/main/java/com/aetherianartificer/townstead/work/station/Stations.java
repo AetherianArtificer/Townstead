@@ -224,17 +224,25 @@ public final class Stations {
      */
     public static @Nullable BlockPos findStandingPosition(ServerLevel level, VillagerEntityMCA villager,
                                                           BlockPos anchor, double reachSq) {
-        BlockPos best = nearestStand(villager, withinReach(preferredStands(level, anchor), anchor, reachSq));
+        double eye = villager.getEyeHeight();
+        BlockPos best = nearestStand(villager, withinReach(preferredStands(level, anchor), anchor, reachSq, eye));
         if (best != null) return best;
         best = nearestStand(villager,
-                withinReach(WorkPathing.standCandidatesAround(level, anchor, null), anchor, reachSq));
+                withinReach(WorkPathing.standCandidatesAround(level, anchor, null), anchor, reachSq, eye));
         if (best != null) return best;
+        // A block hanging in open air, such as a carcass under a ceiling hook, is worked from the
+        // floor two blocks down, which the search around the block itself does not reach.
+        BlockPos under = anchor.below();
+        if (level.getBlockState(under).getCollisionShape(level, under).isEmpty()) {
+            best = nearestStand(villager,
+                    withinReach(WorkPathing.standCandidatesAround(level, under, null), anchor, reachSq, eye));
+            if (best != null) return best;
+        }
 
         // Last resort: if the villager already stands somewhere sane within reach, stay put
         // rather than abandoning a station over a pathing quibble.
         BlockPos current = villager.blockPosition();
-        double stationDist = villager.distanceToSqr(anchor.getX() + 0.5, anchor.getY() + 0.5, anchor.getZ() + 0.5);
-        if (stationDist > reachSq) return null;
+        if (reachSq(villager.position(), eye, anchor) > reachSq) return null;
         BlockState below = level.getBlockState(current.below());
         if (WorkPathing.isSafeStandPosition(level, current)
                 && below.isFaceSturdy(level, current.below(), Direction.UP)
@@ -244,12 +252,26 @@ public final class Stations {
         return null;
     }
 
-    private static List<BlockPos> withinReach(List<BlockPos> stands, BlockPos anchor, double reachSq) {
-        Vec3 center = Vec3.atCenterOf(anchor);
+    private static List<BlockPos> withinReach(List<BlockPos> stands, BlockPos anchor, double reachSq,
+                                              double eyeHeight) {
         List<BlockPos> out = new ArrayList<>(stands.size());
         for (BlockPos stand : stands) {
-            if (Vec3.atBottomCenterOf(stand).distanceToSqr(center) <= reachSq) out.add(stand);
+            if (reachSq(Vec3.atBottomCenterOf(stand), eyeHeight, anchor) <= reachSq) out.add(stand);
         }
         return out;
+    }
+
+    /**
+     * Squared distance from a block's center to the nearest point of a standing body, feet to eyes.
+     * Measuring from the feet alone put blocks above head height, such as a carcass under a ceiling
+     * hook, out of reach of every cell next to them.
+     */
+    public static double reachSq(Vec3 feet, double eyeHeight, BlockPos anchor) {
+        Vec3 center = Vec3.atCenterOf(anchor);
+        double y = Math.max(feet.y, Math.min(center.y, feet.y + eyeHeight));
+        double dx = center.x - feet.x;
+        double dy = center.y - y;
+        double dz = center.z - feet.z;
+        return dx * dx + dy * dy + dz * dz;
     }
 }

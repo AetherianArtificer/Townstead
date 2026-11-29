@@ -31,6 +31,7 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
     private static final String NEW_API_MARKER = "net/conczin/mca/client/gui/BlueprintMapRenderer.class";
     private static final String WIDGET_UTILS_MARKER = "net/conczin/mca/client/gui/widget/WidgetUtils.class";
     private static final String FLOOR_V2_MARKER = "net/conczin/mca/server/world/data/ExternalBuilding.class";
+    private static final String ROOM_DFU = "net/conczin/mca/server/world/data/RoomDFU.class";
     private static final String FORGE_LOADER_MARKER = "net/minecraftforge/fml/ModList.class";
     private static final String MCA_FORGE_PLAYER_MIXIN =
             "net/conczin/mca/mixin/client/MixinPlayerEntityRenderer.class";
@@ -165,6 +166,9 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
         // synthetics are ExternalBuildings, which never take the flood-fill
         // validation path this mixin exists to short-circuit. The marker class
         // is present exactly when validateBuilding is absent.
+        if (mixinClassName.endsWith("RoomDfuOpenAirExternalMixin")) {
+            return TownsteadMixinPlugin.class.getClassLoader().getResource(ROOM_DFU) != null;
+        }
         if (mixinClassName.endsWith("BuildingValidateOpenAirMixin")) {
             return !isFloorV2();
         }

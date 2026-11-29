@@ -1132,7 +1132,10 @@ public class Townstead {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel level
                     && e.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)
-                level.getServer().execute(() -> com.aetherianartificer.townstead.rest.HomePoints.onChunkLoad(level, chunk));
+                level.getServer().execute(() -> {
+                    com.aetherianartificer.townstead.rest.HomePoints.onChunkLoad(level, chunk);
+                    com.aetherianartificer.townstead.compat.butchery.OrphanedCarcassBleeds.onChunkLoad(chunk);
+                });
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityMountEvent e) -> {
             if (e.isMounting() && !com.aetherianartificer.townstead.pheno.state.StateForms.canRide(e.getEntityMounting())) {
@@ -1914,7 +1917,10 @@ public class Townstead {
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel level
                     && e.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)
-                level.getServer().execute(() -> com.aetherianartificer.townstead.rest.HomePoints.onChunkLoad(level, chunk));
+                level.getServer().execute(() -> {
+                    com.aetherianartificer.townstead.rest.HomePoints.onChunkLoad(level, chunk);
+                    com.aetherianartificer.townstead.compat.butchery.OrphanedCarcassBleeds.onChunkLoad(chunk);
+                });
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.EntityMountEvent e) -> {
             if (e.isMounting() && !com.aetherianartificer.townstead.pheno.state.StateForms.canRide(e.getEntityMounting())) {

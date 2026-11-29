@@ -81,6 +81,19 @@ public abstract class PlayerAttachmentLayerMixin
                         this, overFaceModel, true);
                 this.layers.add(i + 1, overFace);
                 this.layers.add(i, layer);
+                // Keep attachments and worn items after MCA's body/clothing/hair layers: our <init> TAIL
+                // can run before MCA adds its layers, and drawing translucent attachments before the body
+                // writes depth in front of it and clips the body layers.
+                java.util.List<RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>>> trailing = new java.util.ArrayList<>(2);
+                var it = this.layers.iterator();
+                while (it.hasNext()) {
+                    var existing = it.next();
+                    if (existing instanceof AttachmentRenderLayer || existing instanceof WornItemLayer) {
+                        it.remove();
+                        trailing.add(existing);
+                    }
+                }
+                this.layers.addAll(trailing);
                 com.aetherianartificer.townstead.Townstead.LOGGER.info(
                         "Skin overlay layer inserted at {} (before FaceLayer) of {} on the player renderer",
                         i, this.layers.size());

@@ -63,7 +63,7 @@ public class AttachmentRenderLayer<T extends LivingEntity, M extends HumanoidMod
         // from behind (an ear through a clear sac). Drawn last, they blend over what's already there instead.
         if (attachments.size() > 1) {
             attachments = new ArrayList<>(attachments);
-            attachments.sort(java.util.Comparator.comparingInt(e -> e.def().opacity() < 1f ? 1 : 0));
+            attachments.sort(java.util.Comparator.comparingInt(e -> (e.def().opacity() < 1f || e.def().translucent()) ? 1 : 0));
         }
         // Bench Link: a capture request or the held tool also needs bones and points drawn
         // or recorded on entities that wear no attachments.

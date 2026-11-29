@@ -188,9 +188,13 @@ public final class OptionalBuildingRecognition {
             matches.sort(Comparator.comparingDouble(block -> block.pos().distSqr(center)));
             // Only saves work: a seed inside a site of this type already found finds it again.
             Set<Long> covered = new HashSet<>();
+            // Only saves work: an anchor is always a solid part when one is in reach, and that part
+            // seeds on its own. Every water block of a lake seeding a dock froze the server.
+            boolean solidSeedsOnly = needsSolidPart(entry.type());
             for (MatchedBlock seed : matches) {
                 if (covered.contains(seed.pos().asLong())) continue;
                 if (entry.core() != null && !isCore(entry, seed)) continue;
+                if (solidSeedsOnly && seed.block() instanceof LiquidBlock) continue;
                 // Mineshafts and caves under the village are not its buildings.
                 if (seed.pos().getY() < minY - VILLAGE_HEIGHT_MARGIN
                         || seed.pos().getY() > maxY + VILLAGE_HEIGHT_MARGIN) continue;
@@ -369,6 +373,25 @@ public final class OptionalBuildingRecognition {
                         .thenComparing(group -> group.getKey().toString()))
                 .map(Map.Entry::getKey)
                 .orElse(null);
+    }
+
+    /** Whether the recipe asks for a block that is not a liquid. A group may be a block or a tag. */
+    private static boolean needsSolidPart(BuildingType type) {
+        for (Map.Entry<ResourceLocation, Integer> group : type.getGroups().entrySet()) {
+            if (group.getValue() <= 0) continue;
+            ResourceLocation id = group.getKey();
+            if (net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(id)) {
+                if (!(net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id) instanceof LiquidBlock)) return true;
+                continue;
+            }
+            var tag = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTag(
+                    net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, id));
+            if (tag.isEmpty()) continue;
+            for (var holder : tag.get()) {
+                if (!(holder.value() instanceof LiquidBlock)) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isLiquidGroup(ResourceLocation group) {

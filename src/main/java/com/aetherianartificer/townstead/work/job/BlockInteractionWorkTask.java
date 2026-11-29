@@ -358,7 +358,7 @@ public final class BlockInteractionWorkTask extends Behavior<VillagerEntityMCA> 
                         && !WorksiteOrders.mayStart(level, villager, task.type())) continue;
                 for (Set<Long> extent : targetExtents(
                         level, villager, profession, target, assignedExtent)) {
-                    for (long packed : extent) {
+                    for (long packed : scanCells(extent)) {
                         BlockPos pos = BlockPos.of(packed);
                         ResourceLocation block = blockId(level, pos);
                         if (!target.matches(level, pos) || !task.allowsBlock(block)
@@ -579,7 +579,7 @@ public final class BlockInteractionWorkTask extends Behavior<VillagerEntityMCA> 
 
     private boolean approach(VillagerEntityMCA villager, BlockPos pos, long gameTime) {
         villager.getLookControl().setLookAt(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        if (villager.distanceToSqr(Vec3.atCenterOf(pos)) > USE_RANGE_SQ) {
+        if (Stations.reachSq(villager.position(), villager.getEyeHeight(), pos) > USE_RANGE_SQ) {
             setWalkTarget(villager, pos);
             useAt = gameTime + WORK_DELAY;
             return false;
@@ -603,8 +603,11 @@ public final class BlockInteractionWorkTask extends Behavior<VillagerEntityMCA> 
             target = null;
             return false;
         }
+        // Reach is measured from the stand, which was chosen within reach. Navigation stops short
+        // of a stand's center, and from there a station at the edge of reach measured just out of
+        // it, so the worker stood still facing the block until the task timed out.
         if (villager.distanceToSqr(Vec3.atBottomCenterOf(targetStand)) > 2.25d
-                || villager.distanceToSqr(Vec3.atCenterOf(station)) > USE_RANGE_SQ) {
+                || Stations.reachSq(Vec3.atBottomCenterOf(targetStand), villager.getEyeHeight(), station) > USE_RANGE_SQ) {
             setWalkTarget(villager, targetStand);
             useAt = gameTime + WORK_DELAY;
             return false;
@@ -943,6 +946,22 @@ public final class BlockInteractionWorkTask extends Behavior<VillagerEntityMCA> 
             if (!extent.isEmpty()) result.add(extent);
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * The work area plus the two cells above each of its cells. MCA's room footprint holds floor
+     * cells and the type's recorded blocks, and the flood fill reaches only head height, so a
+     * block hung or shelved over the floor, such as a carcass under a ceiling hook, was never a
+     * candidate. Reach and stand checks still decide whether it can be worked.
+     */
+    private static Set<Long> scanCells(Set<Long> extent) {
+        Set<Long> cells = new java.util.LinkedHashSet<>(extent);
+        for (long packed : extent) {
+            BlockPos pos = BlockPos.of(packed);
+            cells.add(pos.above().asLong());
+            cells.add(pos.above(2).asLong());
+        }
+        return cells;
     }
 
     private static void setWalkTarget(VillagerEntityMCA villager, BlockPos pos) {

@@ -17,7 +17,8 @@ class CatalogSyncRoundTripTest {
         var set = new CatalogSyncS2CPayload.DecorationSummary(ResourceLocation.tryParse("townstead:well"),
                 ResourceLocation.tryParse("minecraft:water_bucket"), 6, 2, List.of(variant, alternative), true, Map.of("nautical", 1));
         var source = new CatalogSyncS2CPayload(List.of(), Map.of(), CatalogDataLoader.Theme.DEFAULT,
-                Map.of("dock_l3", Map.of("nautical", 20, "industrious", 10)), List.of(set), Set.of("inn", "grove"), Map.of(), Map.of());
+                Map.of("dock_l3", Map.of("nautical", 20, "industrious", 10)), List.of(set), Set.of("inn", "grove"), Map.of(), Map.of(),
+                Map.of("pen", com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.Mode.NONE));
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             source.write(buffer);
@@ -26,6 +27,10 @@ class CatalogSyncRoundTripTest {
             CatalogDataLoader.applySynced(result);
             assertTrue(CatalogDataLoader.isHangout("inn")); assertFalse(CatalogDataLoader.isHangout("dock_l3"));
             assertEquals(2, DecorationCatalogClientStore.entries().get(0).variants().size());
-        } finally { buffer.release(); }
+            assertTrue(com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.allowsOpenAir("pen"));
+        } finally {
+            buffer.release();
+            com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.replaceAll(Map.of());
+        }
     }
 }

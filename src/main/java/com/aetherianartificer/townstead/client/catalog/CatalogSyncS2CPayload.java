@@ -32,14 +32,16 @@ public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingO
                                     Theme theme, Map<String, Map<String, Integer>> spirits,
                                     List<DecorationSummary> decorations, Set<String> hangoutBuildings,
                                     Map<String, List<com.aetherianartificer.townstead.recognition.BuildingChecks.Check>> checks,
-                                    Map<String, com.aetherianartificer.townstead.politics.seat.SeatBuildings.Spec> seats)
+                                    Map<String, com.aetherianartificer.townstead.politics.seat.SeatBuildings.Spec> seats,
+                                    Map<String, com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.Mode> enclosure)
         implements CustomPacketPayload {
 //?} else {
 /*public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingOverride> overrides,
                                     Theme theme, Map<String, Map<String, Integer>> spirits,
                                     List<DecorationSummary> decorations, Set<String> hangoutBuildings,
                                     Map<String, List<com.aetherianartificer.townstead.recognition.BuildingChecks.Check>> checks,
-                                    Map<String, com.aetherianartificer.townstead.politics.seat.SeatBuildings.Spec> seats) {
+                                    Map<String, com.aetherianartificer.townstead.politics.seat.SeatBuildings.Spec> seats,
+                                    Map<String, com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.Mode> enclosure) {
 *///?}
 
     public record Ingredient(String selector, int count) {}
@@ -80,7 +82,8 @@ public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingO
         return new CatalogSyncS2CPayload(List.copyOf(CatalogDataLoader.groups()),
                 CatalogDataLoader.overridesSnapshot(), CatalogDataLoader.dataTheme(),
                 BuildingSpiritIndex.snapshot(), decorationSnapshot(Map.of()), hangoutBuildingSnapshot(),
-                com.aetherianartificer.townstead.recognition.BuildingChecks.snapshot(), com.aetherianartificer.townstead.politics.seat.SeatBuildings.snapshot());
+                com.aetherianartificer.townstead.recognition.BuildingChecks.snapshot(), com.aetherianartificer.townstead.politics.seat.SeatBuildings.snapshot(),
+                com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.snapshot());
     }
 
     /** Catalog plus recognition counts for the village whose Blueprint was refreshed. */
@@ -90,7 +93,8 @@ public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingO
         return new CatalogSyncS2CPayload(List.copyOf(CatalogDataLoader.groups()),
                 CatalogDataLoader.overridesSnapshot(), CatalogDataLoader.dataTheme(),
                 BuildingSpiritIndex.snapshot(), decorationSnapshot(counts), hangoutBuildingSnapshot(),
-                com.aetherianartificer.townstead.recognition.BuildingChecks.snapshot(), com.aetherianartificer.townstead.politics.seat.SeatBuildings.snapshot());
+                com.aetherianartificer.townstead.recognition.BuildingChecks.snapshot(), com.aetherianartificer.townstead.politics.seat.SeatBuildings.snapshot(),
+                com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.snapshot());
     }
 
     private static List<DecorationSummary> decorationSnapshot(Map<ResourceLocation, Integer> counts) {
@@ -216,6 +220,11 @@ public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingO
                 buf.writeResourceLocation(affinity.getKey()); buf.writeVarInt(affinity.getValue());
             }
         }
+        buf.writeVarInt(enclosure.size());
+        for (var entry : enclosure.entrySet()) {
+            buf.writeUtf(entry.getKey());
+            buf.writeVarInt(entry.getValue().ordinal());
+        }
     }
 
     public static CatalogSyncS2CPayload read(FriendlyByteBuf buf) {
@@ -314,8 +323,16 @@ public record CatalogSyncS2CPayload(List<GroupDef> groups, Map<String, BuildingO
             for (int j = 0; j < affinityCount; j++) affinity.put(buf.readResourceLocation(), buf.readVarInt());
             seats.put(type, new com.aetherianartificer.townstead.politics.seat.SeatBuildings.Spec(tier, functions, actors, affinity));
         }
+        int enclosureTypes = readCount(buf);
+        Map<String, com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.Mode> enclosure = new LinkedHashMap<>();
+        var modes = com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies.Mode.values();
+        for (int i = 0; i < enclosureTypes; i++) {
+            String type = buf.readUtf();
+            int mode = buf.readVarInt();
+            if (mode >= 0 && mode < modes.length) enclosure.put(type, modes[mode]);
+        }
         return new CatalogSyncS2CPayload(groups, overrides, theme, spirits, decorations, Set.copyOf(hangouts),
-                checks, seats);
+                checks, seats, enclosure);
     }
 
     private static int readCount(FriendlyByteBuf buf) {

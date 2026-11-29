@@ -734,6 +734,7 @@ public final class CatalogDataLoader extends SimpleJsonResourceReloadListener {
         DecorationCatalogClientStore.replaceAll(payload.decorations());
         com.aetherianartificer.townstead.recognition.BuildingChecks.replaceAll(payload.checks());
         com.aetherianartificer.townstead.politics.seat.SeatBuildings.replaceAll(payload.seats());
+        BuildingEnclosurePolicies.replaceAll(payload.enclosure());
         BuildingIconResolver.invalidate();
         // This reload listener also runs on dedicated servers; the GUI resolver links ClientLevel.
         // An unset dist (test harness, no FML boot) is not a dedicated server.

@@ -188,8 +188,10 @@ public final class SeeThroughPass {
         order.sort((a, b) -> Float.compare(nearest.get(b), nearest.get(a)));
 
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-        // The last body drawn can still be waiting in the buffers: down with it, so its depth is copied too.
-        Minecraft.getInstance().renderBuffers().bufferSource().endLastBatch();
+        // Flush all entity and block-entity batches (including translucent body layers such as MCA's
+        // player model and FaceLayer) before copying depth, otherwise those bodies are missing from
+        // main's depth buffer and get treated as see-through foreground in join().
+        Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
         int bound = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try {
             RenderTarget own = screen(main);
