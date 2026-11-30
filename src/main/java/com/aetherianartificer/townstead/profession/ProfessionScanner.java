@@ -36,7 +36,9 @@ public final class ProfessionScanner {
 
     private ProfessionScanner() {}
 
-    public record ScanResult(List<String> professionIds, List<Integer> usedSlots, List<Integer> maxSlots) {}
+    /** {@code roomSources}: per profession, translation keys of the buildings and blocks that add room. */
+    public record ScanResult(List<String> professionIds, List<Integer> usedSlots, List<Integer> maxSlots,
+                             List<List<String>> roomSources) {}
 
     /**
      * Scans the village the player is in and returns available professions with slot info.
@@ -74,12 +76,54 @@ public final class ProfessionScanner {
         });
         List<Integer> used = new ArrayList<>();
         List<Integer> max = new ArrayList<>();
+        List<List<String>> sources = new ArrayList<>();
         for (String id : sorted) {
             int[] info = slotInfo.get(id);
             used.add(info != null ? info[0] : 0);
             max.add(info != null ? info[1] : -1);
+            sources.add(info != null && info[1] >= 0 ? roomSources(id) : List.of());
         }
-        return new ScanResult(sorted, used, max);
+        return new ScanResult(sorted, used, max, sources);
+    }
+
+    /**
+     * What gives a profession room, as translation keys: the buildings that seat it (the lowest
+     * tier of each family the map shows) and its job blocks.
+     */
+    static List<String> roomSources(String professionId) {
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(professionId);
+        if (id == null) return List.of();
+        VillagerProfession profession = BuiltInRegistries.VILLAGER_PROFESSION.get(id);
+        Set<String> keys = new LinkedHashSet<>();
+        com.aetherianartificer.townstead.profession.def.ProfessionDef def =
+                com.aetherianartificer.townstead.profession.def.ProfessionDefs.byId(id);
+        if (def != null) {
+            for (var provider : def.jobSites()) {
+                if (provider instanceof com.aetherianartificer.townstead.profession.def.JobSiteProvider.Building building) {
+                    for (String prefix : building.typePrefixes()) {
+                        net.conczin.mca.resources.BuildingTypes.getInstance().getBuildingTypes().values().stream()
+                                .filter(type -> type.visible() && type.name().startsWith(prefix))
+                                .map(net.conczin.mca.resources.data.BuildingType::name)
+                                .sorted()
+                                .findFirst()
+                                .ifPresent(name -> keys.add("buildingType." + name));
+                    }
+                } else if (provider instanceof com.aetherianartificer.townstead.profession.def.JobSiteProvider.JobBlock block) {
+                    for (net.minecraft.resources.ResourceLocation blockId : block.blocks()) {
+                        if (BuiltInRegistries.BLOCK.containsKey(blockId)) {
+                            keys.add(BuiltInRegistries.BLOCK.get(blockId).getDescriptionId());
+                        }
+                    }
+                }
+            }
+        }
+        if (keys.isEmpty() && profession != null && profession != VillagerProfession.NONE) {
+            BuiltInRegistries.POINT_OF_INTEREST_TYPE.holders()
+                    .filter(holder -> profession.heldJobSite().test(holder))
+                    .forEach(holder -> holder.value().matchingStates()
+                            .forEach(state -> keys.add(state.getBlock().getDescriptionId())));
+        }
+        return List.copyOf(keys);
     }
 
     private static void scanVanillaProfessions(ServerLevel level, Village village, Set<String> result, Map<String, int[]> slotInfo) {

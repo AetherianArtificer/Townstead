@@ -9,13 +9,21 @@ public final class ProfessionClientStore {
     private static volatile List<String> availableProfessions = List.of();
     private static volatile List<Integer> usedSlots = List.of();
     private static volatile List<Integer> maxSlots = List.of();
+    private static volatile List<List<String>> roomSources = List.of();
 
     private ProfessionClientStore() {}
 
-    public static void set(List<String> professions, List<Integer> used, List<Integer> max) {
+    public static void set(List<String> professions, List<Integer> used, List<Integer> max,
+                           List<List<String>> sources) {
         availableProfessions = professions != null ? List.copyOf(professions) : List.of();
         usedSlots = used != null ? List.copyOf(used) : List.of();
         maxSlots = max != null ? List.copyOf(max) : List.of();
+        roomSources = sources != null ? List.copyOf(sources) : List.of();
+    }
+
+    /** Translation keys of the buildings and blocks that add room for the profession at this index. */
+    public static List<String> getRoomSources(int index) {
+        return index >= 0 && index < roomSources.size() ? roomSources.get(index) : List.of();
     }
 
     public static List<String> getProfessions() {
@@ -40,5 +48,6 @@ public final class ProfessionClientStore {
         availableProfessions = List.of();
         usedSlots = List.of();
         maxSlots = List.of();
+        roomSources = List.of();
     }
 }

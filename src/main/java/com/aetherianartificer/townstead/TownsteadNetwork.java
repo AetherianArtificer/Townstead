@@ -1542,12 +1542,12 @@ public final class TownsteadNetwork {
 
     private static void handleProfessionQuery(ProfessionQueryPayload payload, ServerPlayer sp) {
         ProfessionScanner.ScanResult scan = ProfessionScanner.scanAvailableProfessions(sp);
-        sendToPlayer(sp, new ProfessionSyncPayload(scan.professionIds(), scan.usedSlots(), scan.maxSlots()));
+        sendToPlayer(sp, ProfessionSyncPayload.of(scan));
         sendToPlayer(sp, new VillageResidentsSyncPayload(VillageResidentRoster.snapshot(sp)));
     }
 
     private static void handleProfessionSync(ProfessionSyncPayload payload) {
-        ProfessionClientStore.set(payload.professionIds(), payload.usedSlots(), payload.maxSlots());
+        ProfessionClientStore.set(payload.professionIds(), payload.usedSlots(), payload.maxSlots(), payload.roomSources());
     }
 
     private static void handleVillageResidentsSync(VillageResidentsSyncPayload payload) {
@@ -1571,9 +1571,25 @@ public final class TownsteadNetwork {
                 net.minecraft.core.registries.BuiltInRegistries.VILLAGER_PROFESSION.get(profId);
         if (newProf == null) return;
 
+        // A full career is refused here, as on 1.21.1. A seated career's extra worker would get no
+        // seat and be released a few minutes later, then drift into whatever job block was free.
+        if (newProf != villager.getVillagerData().getProfession()) {
+            ProfessionScanner.ScanResult preScan = ProfessionScanner.scanAvailableProfessions(sp);
+            int targetIndex = preScan.professionIds().indexOf(payload.professionId());
+            if (targetIndex >= 0) {
+                int maxSlots = preScan.maxSlots().get(targetIndex);
+                if (maxSlots >= 0 && preScan.usedSlots().get(targetIndex) >= maxSlots) {
+                    Townstead.townstead$tellNoJobSite(sp, newProf);
+                    sendToPlayer(sp, ProfessionSyncPayload.of(preScan));
+                    sendToPlayer(sp, new VillageResidentsSyncPayload(VillageResidentRoster.snapshot(sp)));
+                    return;
+                }
+            }
+        }
+
         townstead$assignProfession(sp, villager, newProf);
         ProfessionScanner.ScanResult scan = ProfessionScanner.scanAvailableProfessions(sp);
-        sendToPlayer(sp, new ProfessionSyncPayload(scan.professionIds(), scan.usedSlots(), scan.maxSlots()));
+        sendToPlayer(sp, ProfessionSyncPayload.of(scan));
         sendToPlayer(sp, new VillageResidentsSyncPayload(VillageResidentRoster.snapshot(sp)));
     }
 
@@ -1589,9 +1605,8 @@ public final class TownsteadNetwork {
             ProfessionTradeLedger.ensureCurrent(villager);
             return;
         }
-        ProfessionTradeLedger.rememberCurrent(villager, oldProf);
-        townstead$clearProfessionState(villager);
-
+        // The new job site is claimed before the current job is touched: with none free, the
+        // villager keeps the job it has instead of losing its block and drifting to another.
         BlockPos claimedJobSite = null;
         if (townstead$requiresJobSite(newProf)) {
             claimedJobSite = townstead$claimJobSite(sp, villager, newProf);
@@ -1602,10 +1617,12 @@ public final class TownsteadNetwork {
                         villager.getUUID(),
                         newProf
                 );
-                villager.refreshBrain(level);
+                Townstead.townstead$tellNoJobSite(sp, newProf);
                 return;
             }
         }
+        ProfessionTradeLedger.rememberCurrent(villager, oldProf);
+        townstead$clearProfessionState(villager);
 
         ProfessionTradeLedger.activate(villager, newProf);
 

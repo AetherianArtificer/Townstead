@@ -745,6 +745,7 @@ public abstract class BlueprintScreenMixin extends Screen implements com.aetheri
         }
 
         // Right panel: available professions for selected villager
+        List<Component> fullJobLines = null;
         if (townstead$profSelectedVillager != null) {
             List<String> available = ProfessionClientStore.getProfessions();
 
@@ -779,8 +780,26 @@ public abstract class BlueprintScreenMixin extends Screen implements com.aetheri
                 } else {
                     bgColor = 0xFF333333;
                 }
-                if (!isFull && mouseX >= profPanelX && mouseX < profPanelRight && mouseY >= by && mouseY < by + btnH) {
+                boolean hovered = mouseX >= profPanelX && mouseX < profPanelRight && mouseY >= by && mouseY < by + btnH
+                        && mouseY >= listY && mouseY < panelBottom;
+                if (!isFull && hovered) {
                     bgColor = isCurrent ? 0xFF4A8A4A : 0xFF555555;
+                }
+                if (isFull && hovered) {
+                    fullJobLines = new ArrayList<>();
+                    fullJobLines.add(Component.translatable("townstead.profession.full",
+                            townstead$profDisplayName(profId)));
+                    fullJobLines.add(Component.translatable("townstead.profession.full.counts", usedS, maxS)
+                            .withStyle(net.minecraft.ChatFormatting.GRAY));
+                    List<String> sources = ProfessionClientStore.getRoomSources(i);
+                    if (!sources.isEmpty()) {
+                        net.minecraft.network.chat.MutableComponent names = Component.empty();
+                        for (int s = 0; s < sources.size(); s++) {
+                            if (s > 0) names.append(", ");
+                            names.append(Component.translatable(sources.get(s)));
+                        }
+                        fullJobLines.add(Component.translatable("townstead.profession.full.add_room", names));
+                    }
                 }
                 context.fill(profPanelX, by, profPanelRight, by + btnH, bgColor);
 
@@ -809,6 +828,9 @@ public abstract class BlueprintScreenMixin extends Screen implements com.aetheri
         if (hoveredJob != null) {
             context.renderComponentTooltip(this.font,
                     townstead$jobStatusLines(hoveredJob, sinceSync), mouseX, mouseY);
+        }
+        if (fullJobLines != null) {
+            context.renderComponentTooltip(this.font, fullJobLines, mouseX, mouseY);
         }
     }
 
@@ -882,6 +904,13 @@ public abstract class BlueprintScreenMixin extends Screen implements com.aetheri
                 if (by + btnH < listY || by > this.height / 2 - 56 + 22 * 5 + 20 - 16) continue;
                 if (mouseY >= by && mouseY < by + btnH) {
                     String profId = available.get(i);
+                    // A full job says why on hover; clicking it does nothing.
+                    if (ProfessionClientStore.isFull(i)
+                            && !profId.equals(townstead$currentProfessionId(townstead$profSelectedVillager))) {
+                        cir.setReturnValue(true);
+                        cir.cancel();
+                        return;
+                    }
                     //? if neoforge {
                     PacketDistributor.sendToServer(new ProfessionSetPayload(townstead$profSelectedVillager, profId));
                     //?} else if forge {
