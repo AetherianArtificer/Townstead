@@ -46,6 +46,7 @@ public final class McaAnimationBridge {
             BENCH_ADAPTER,
             STOOL_ADAPTER,
             new ReclineAnimationSourceAdapter(),
+            new WashingArmsSourceAdapter(),
             NATIVE_PERFORMANCE_ADAPTER,
             EMOTE_ADAPTER
     );

@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#townstead:masonry_materials",
+    "#townstead:pizzeria/oven_masonry"
+  ]
+}

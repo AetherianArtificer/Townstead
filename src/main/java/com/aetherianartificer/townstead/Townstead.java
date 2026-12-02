@@ -1126,8 +1126,10 @@ public class Townstead {
                 com.aetherianartificer.townstead.compat.vampirism.ConvertedVillagers.onJoin(e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.TagsUpdatedEvent e) -> {
-            if (e.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD)
+            if (e.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
                 com.aetherianartificer.townstead.rest.HomePoints.refresh();
+                com.aetherianartificer.townstead.compat.mca.BulkBuildingBlocks.clear();
+            }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel level
@@ -1911,8 +1913,10 @@ public class Townstead {
                 com.aetherianartificer.townstead.compat.vampirism.ConvertedVillagers.onJoin(e.getEntity());
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TagsUpdatedEvent e) -> {
-            if (e.getUpdateCause() == net.minecraftforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD)
+            if (e.getUpdateCause() == net.minecraftforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
                 com.aetherianartificer.townstead.rest.HomePoints.refresh();
+                com.aetherianartificer.townstead.compat.mca.BulkBuildingBlocks.clear();
+            }
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.ChunkEvent.Load e) -> {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel level

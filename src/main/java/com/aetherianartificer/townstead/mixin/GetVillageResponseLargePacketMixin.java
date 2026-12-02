@@ -28,8 +28,9 @@ import org.spongepowered.asm.mixin.injection.At;
  *
  * <p>1.21.1-only: {@code TRUSTED_COMPOUND_TAG} does not exist in 1.20.1, and
  * MCA's 1.20.1 Forge build serves this payload through the legacy
- * {@code SimpleChannel} API rather than a StreamCodec, so the same bug does
- * not manifest there.</p>
+ * {@code SimpleChannel}/{@code NbtDataMessage} path. MCA 7.7.2 added the same
+ * 2 MiB limit there; {@code McaNetworkHandlerVillageDecodeMixin} and
+ * {@code NbtDataMessageVillageDecodeMixin} lift it for this packet on 1.20.1.</p>
  */
 @Mixin(targets = "net.conczin.mca.network.s2c.GetVillageResponse", remap = false)
 public class GetVillageResponseLargePacketMixin {
@@ -55,8 +56,7 @@ public class GetVillageResponseLargePacketMixin {
 
 @Mixin(targets = "net.conczin.mca.network.s2c.GetVillageResponse", remap = false)
 public class GetVillageResponseLargePacketMixin {
-    // No-op on 1.20.1: MCA 1.20.1 uses the legacy SimpleChannel API which
-    // does not go through ByteBufCodecs.COMPOUND_TAG, so the 2 MiB NbtAccounter
-    // ceiling does not gate this packet.
+    // No-op on 1.20.1: MCA 1.20.1 does not decode through ByteBufCodecs.COMPOUND_TAG.
+    // Its own 2 MiB limit (MCA 7.7.2+) is lifted by NbtDataMessageVillageDecodeMixin.
 }
 *///?}

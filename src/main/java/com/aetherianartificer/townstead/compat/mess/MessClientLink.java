@@ -34,6 +34,15 @@ public final class MessClientLink {
 
     static void init() {
         TraceLayer.setDrawnElsewhere(entity -> RigModels.isAlternate(RigModels.rigBaseFor(entity)));
+        // Washing work's elbows: MCA's bodies are bent here, skin, clothes and sleeves together, where bendy-lib can bend them.
+        // The animation bridge drives MCA's villager and villager-look player models, but not an alternate rig, which follows
+        // its own skeleton.
+        com.aetherianartificer.bitofamess.trace.ArmBends.setBender((body, model) ->
+                com.aetherianartificer.townstead.client.animation.emote.loader.EmoteReflection.isBendylibAvailable()
+                        && (model instanceof net.conczin.mca.client.model.VillagerEntityBaseModelMCA<?>
+                        || model instanceof net.conczin.mca.client.model.PlayerEntityExtendedModel<?>)
+                        && !RigModels.isAlternate(RigModels.rigBaseFor(body)));
+        com.aetherianartificer.townstead.client.animation.WashingArmsSourceAdapter.bends = com.aetherianartificer.bitofamess.trace.ArmBends::of;
     }
 
     /** Whatever has landed on this body, on the model it's being drawn with, faded with the body under it. */

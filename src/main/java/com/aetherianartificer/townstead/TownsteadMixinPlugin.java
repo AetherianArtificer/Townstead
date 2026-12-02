@@ -33,6 +33,8 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
     private static final String FLOOR_V2_MARKER = "net/conczin/mca/server/world/data/ExternalBuilding.class";
     private static final String ROOM_DFU = "net/conczin/mca/server/world/data/RoomDFU.class";
     private static final String FORGE_LOADER_MARKER = "net/minecraftforge/fml/ModList.class";
+    // MCA 1.20.1 7.7.2+: filtered packets with a 2 MiB NBT limit on every NbtDataMessage.
+    private static final String MCA_PACKET_FILTER = "net/conczin/mca/network/PacketFilter.class";
     private static final String MCA_FORGE_PLAYER_MIXIN =
             "net/conczin/mca/mixin/client/MixinPlayerEntityRenderer.class";
     private static final String MCA_LEGACY_FORGE_PLAYER_MIXIN =
@@ -157,6 +159,13 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
         // (GetVillageResponseLargePacketMixin) covers any legacy save data, so the
         // slimmer is unnecessary there — and keeping it off that version avoids the
         // wire-rewrite touching the block geometry the new map renderer reads.
+        // Forge MCA 7.7.2+ only: the 2 MiB NBT limit on the village snapshot is lifted for that
+        // client-bound packet alone. The 1.21.1 decode is covered by GetVillageResponseLargePacketMixin.
+        if (mixinClassName.endsWith("McaNetworkHandlerVillageDecodeMixin")
+                || mixinClassName.endsWith("NbtDataMessageVillageDecodeMixin")) {
+            ClassLoader loader = TownsteadMixinPlugin.class.getClassLoader();
+            return loader.getResource(FORGE_LOADER_MARKER) != null && loader.getResource(MCA_PACKET_FILTER) != null;
+        }
         if (mixinClassName.endsWith("GetVillageResponseSlimPayloadMixin")) {
             return !isNewApi();
         }
