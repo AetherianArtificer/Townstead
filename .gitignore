@@ -6,7 +6,7 @@
 .mise-state/
 .cache/
 build/
-runs/
+run/
 
 # IDE
 .idea/
