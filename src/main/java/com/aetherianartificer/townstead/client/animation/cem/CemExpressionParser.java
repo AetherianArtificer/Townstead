@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Locale;
 
 final class CemExpressionParser {
+    /** Wide enough that a pose vanilla computed with its sine table equals the same formula here. */
+    private static final double EQUALITY_TOLERANCE = 0.00005D;
+
     private final String input;
     private final CemVariableStore.Layout layout;
     private int index;
@@ -54,11 +57,11 @@ final class CemExpressionParser {
             if (match("==")) {
                 CemExpression right = parseComparison();
                 CemExpression previous = left;
-                left = CemExpression.fold(context -> Math.abs(previous.evaluate(context) - right.evaluate(context)) < 0.00001D ? 1.0D : 0.0D, previous, right);
+                left = CemExpression.fold(context -> Math.abs(previous.evaluate(context) - right.evaluate(context)) < EQUALITY_TOLERANCE ? 1.0D : 0.0D, previous, right);
             } else if (match("!=")) {
                 CemExpression right = parseComparison();
                 CemExpression previous = left;
-                left = CemExpression.fold(context -> Math.abs(previous.evaluate(context) - right.evaluate(context)) >= 0.00001D ? 1.0D : 0.0D, previous, right);
+                left = CemExpression.fold(context -> Math.abs(previous.evaluate(context) - right.evaluate(context)) >= EQUALITY_TOLERANCE ? 1.0D : 0.0D, previous, right);
             } else {
                 return left;
             }

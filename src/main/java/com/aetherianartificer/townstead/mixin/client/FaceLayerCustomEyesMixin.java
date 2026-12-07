@@ -1,6 +1,7 @@
 package com.aetherianartificer.townstead.mixin.client;
 
 import com.aetherianartificer.townstead.client.species.HumanoidEyes;
+import com.aetherianartificer.townstead.client.species.TalkingBrows;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.conczin.mca.client.render.layer.FaceLayer;
 import net.conczin.mca.client.render.layer.VillagerLayer;
@@ -36,6 +37,8 @@ public abstract class FaceLayerCustomEyesMixin<T extends LivingEntity, M extends
         @SuppressWarnings("unchecked")
         VillagerLayer<T, M> self = (VillagerLayer<T, M>) (Object) this;
         if (!(self instanceof FaceLayer)) return;
+        // A line being said in a conversation: brows go on before the eyes, either kind.
+        TalkingBrows.render(self.model, transform, provider, light, villager, visible);
         if (HumanoidEyes.render(self.model, transform, provider, light, villager, visible, glowing)) {
             ci.cancel();
         }

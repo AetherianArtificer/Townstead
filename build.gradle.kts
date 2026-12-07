@@ -86,6 +86,9 @@ dependencies {
     compileOnly(files(mcaJar))
     // Bit of a Mess (runtime optional): compat.mess only touches it when it's installed.
     compileOnly(files(rootProject.file("libs/bitofamess-0.1.0+1.21.1.jar")))
+    // Let's Talk (runtime optional): compat.letstalk gives its conversations talking faces, loaded
+    // only when the mod is installed.
+    compileOnly(files(rootProject.file("libs/letstalk-0.1.0+1.21.1.jar")))
     runtimeOnly(files(mcaJar))
     implementation(jarJar("io.github.llamalad7:mixinextras-neoforge:${property("mixin_extras_version")}")!!)
     // JEI plugin API (runtime optional; the plugin class is only loaded by JEI's scan)

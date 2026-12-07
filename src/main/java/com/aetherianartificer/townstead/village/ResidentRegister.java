@@ -215,11 +215,12 @@ public final class ResidentRegister extends SavedData {
             }
         }
         int residentCount = 0;
-        List<UUID> roll = List.of();
+        // Only MCA's current residents count; anyone who left without a death event drops out.
+        java.util.Set<UUID> roll = null;
         if (level != null) {
             Optional<Village> mca = VillageManager.get(level).getOrEmpty(village.villageId());
             if (mca.isPresent()) {
-                roll = mca.get().getResidentsUUIDs().toList();
+                roll = new java.util.HashSet<>(mca.get().getResidentsUUIDs().toList());
                 residentCount = roll.size();
             }
         }
@@ -234,6 +235,7 @@ public final class ResidentRegister extends SavedData {
             Entry entry = e.getValue();
             if (!entry.alive || entry.villageId != village.villageId()
                     || entry.dimension == null || !entry.dimension.equals(village.dimension())) continue;
+            if (roll != null && !roll.contains(e.getKey())) continue;
             if (level != null) {
                 Entity live = level.getEntity(e.getKey());
                 if (live instanceof VillagerEntityMCA villager) {

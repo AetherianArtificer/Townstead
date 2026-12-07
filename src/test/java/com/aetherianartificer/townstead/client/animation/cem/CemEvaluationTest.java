@@ -109,4 +109,14 @@ class CemEvaluationTest {
         assertTimeout(Duration.ofSeconds(2), () -> assertFalse(matcher.test(inventory)));
         assertTrue(matcher.test("[{Slot:-106b,id:minecraft:filled_map}]"));
     }
+
+    @Test void vanillaAttackTwistEqualsItsFormula() {
+        for (int i = 1; i < 1000; i++) {
+            float attack = i / 1000f;
+            float twist = net.minecraft.util.Mth.sin(net.minecraft.util.Mth.sqrt(attack) * ((float) Math.PI * 2F)) * 0.2F;
+            assertEquals(1, CemExpressionParser.parse(String.format(java.util.Locale.ROOT,
+                    "%.9f == sin(sqrt(%.9f)*pi*2)*0.2", twist, attack).replace("pi", "3.14159265358979")).evaluate(null),
+                    "attack " + attack);
+        }
+    }
 }

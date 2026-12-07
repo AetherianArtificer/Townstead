@@ -31,15 +31,22 @@ public final class FaceExpression {
     private static final java.util.Map<Integer, Reaction> REACTIONS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int REACTION_TICKS = 50;   // ~2.5s of expression after a mood change
 
-    /** The eye frame index: closed while asleep or mid-blink, else the mood reaction, else open. */
+    /**
+     * The eye frame index: closed while asleep or mid-blink, else the face of a line being said in a
+     * conversation ({@link TalkingFace}), else the mood reaction, else open.
+     */
     public static int eyeFrame(LivingEntity entity) {
         if (closed(entity)) return EYES_BLINK;
+        TalkingFace.State talking = TalkingFace.of(entity);
+        if (talking != null) return talking.eyeFrame();
         int reaction = reactionSign(entity);
         return reaction > 0 ? EYES_HAPPY : reaction < 0 ? EYES_UNHAPPY : EYES_OPEN;
     }
 
-    /** The mouth frame index for the current mood reaction. */
+    /** The mouth frame index: the face of a line being said, else the current mood reaction. */
     public static int mouthFrame(LivingEntity entity) {
+        TalkingFace.State talking = TalkingFace.of(entity);
+        if (talking != null) return talking.mouthFrame();
         int reaction = reactionSign(entity);
         return reaction > 0 ? MOUTH_HAPPY : reaction < 0 ? MOUTH_UNHAPPY : MOUTH_NEUTRAL;
     }

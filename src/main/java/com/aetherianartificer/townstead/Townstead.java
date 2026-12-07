@@ -3832,6 +3832,7 @@ public class Townstead {
         try {
             townstead$requireClient();
             com.aetherianartificer.townstead.client.gui.inventory.VillagerInventoryScreens.register(modBus);
+            com.aetherianartificer.townstead.compat.punchy.PunchyArms.register(modBus);
         } catch (Exception ignored) {
             // Dedicated server: no screens to register.
         }

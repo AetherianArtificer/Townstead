@@ -254,13 +254,42 @@
     "fed": {
       "text": "Get the village's hunger to a good level",
       "condition": {
-        "type": "pheno:value",
-        "value": {
-          "type": "pheno:village_needs",
-          "need": "hunger"
-        },
-        "comparison": ">=",
-        "compare_to": 0.5
+        "type": "pheno:or",
+        "conditions": [
+          {
+            "type": "pheno:value",
+            "value": {
+              "type": "pheno:village_needs",
+              "need": "hunger"
+            },
+            "comparison": ">=",
+            "compare_to": 0.5
+          },
+          {
+            "type": "pheno:and",
+            "conditions": [
+              {
+                "type": "pheno:value",
+                "value": {
+                  "type": "pheno:village_needs",
+                  "need": "hunger"
+                },
+                "comparison": ">=",
+                "compare_to": -0.5
+              },
+              {
+                "type": "pheno:value",
+                "value": {
+                  "type": "pheno:village_needs",
+                  "need": "hunger",
+                  "measure": "out_of_crisis"
+                },
+                "comparison": ">=",
+                "compare_to": 1
+              }
+            ]
+          }
+        ]
       }
     },
     "watered": {

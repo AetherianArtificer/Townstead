@@ -116,6 +116,15 @@ public class SkinOverlayLayer<T extends LivingEntity, M extends HumanoidModel<T>
         return out;
     }
 
+    /** Whether the entity expresses any skin overlay. */
+    public static boolean paints(LivingEntity entity) {
+        for (String id : overlayGenes(entity)) {
+            GeneCatalogEntry gene = RootCatalogClient.gene(id);
+            if (gene != null && gene.isSkinOverlay()) return true;
+        }
+        return false;
+    }
+
     /** Stable back-to-front order shared by third-person bodies and first-person hands. */
     private static List<String> orderedOverlayGenes(LivingEntity entity) {
         return overlayGenes(entity).stream()

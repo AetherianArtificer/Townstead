@@ -22,6 +22,7 @@ public abstract class VillagerEntityBaseModelMcaAnimationMixin<T extends LivingE
                                               float yaw, float pitch, CallbackInfo ci) {
         com.aetherianartificer.townstead.client.species.RigWearables.restoreHostScales(
                 (net.minecraft.client.model.HumanoidModel<?>) (Object) this);
+        McaAnimationBridge.clearHostResidue(entity, (VillagerEntityBaseModelMCA<T>) (Object) this);
     }
 
     //? if neoforge {

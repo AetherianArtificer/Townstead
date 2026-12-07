@@ -36,6 +36,7 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
     ) {
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
         com.aetherianartificer.townstead.client.species.RigWearables.restoreHostScales(model);
+        McaAnimationBridge.clearHostResidue(player, (PlayerEntityExtendedModel<T>) (Object) this);
         // The MCA/EMF model variant can differ from the one PlayerRenderer primed.
         // Set this before vanilla setupAnim so the body AND arms receive the crouch pose.
         model.crouching = player.isCrouching();

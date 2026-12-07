@@ -48,6 +48,7 @@ public final class McaAnimationBridge {
             new ReclineAnimationSourceAdapter(),
             new WashingArmsSourceAdapter(),
             NATIVE_PERFORMANCE_ADAPTER,
+            new TalkingHeadSourceAdapter(),
             EMOTE_ADAPTER
     );
 
@@ -154,11 +155,7 @@ public final class McaAnimationBridge {
         // Vanilla isBaby() returns true for any MCA young (TODDLER/CHILD/TEEN) because
         // they all have negative age, so check the MCA AgeState directly to keep
         // emotes / CEM animations on teens and children.
-        if (entity instanceof VillagerLike<?> villagerLike) {
-            if (villagerLike.getAgeState() == AgeState.BABY) return;
-        } else if (entity.isBaby()) {
-            return;
-        }
+        if (isUnanimatedBaby(entity)) return;
 
         // Flight still needs provider evaluation: the authored fly source selects its
         // gliding pose. setupRotations handles whole-entity orientation separately.
@@ -206,8 +203,7 @@ public final class McaAnimationBridge {
         // toggles between bent and unbent poses). Clearing first matches
         // setupAnim's "every frame is fresh" semantic for rotations.
         clearStaleBend(targets);
-        clearStaleResidue(targets);
-        if (!rigTargets) restoreHostCrouch(model);
+        if (rigTargets) clearRigResidue(targets, model);
         BendStateRegistry.clearEntity(entity.getUUID());
 
         boolean anyAvailable = false;
@@ -291,68 +287,68 @@ public final class McaAnimationBridge {
 
     private static final String[] BENDABLE_TARGETS = {"left_arm", "right_arm", "left_leg", "right_leg"};
 
-    // The parts an emote can dislocate. setupAnim does not refresh every channel each frame, so an
-    // emote (especially a Bedrock/geckolib one with position keyframes) leaves residue after it ends.
-    // Reset the stale channels to the model default each frame; an active gait/pose/emote source
-    // re-applies below. Scale is always kept (the proportions gene owns it).
-    //
-    // - TRANSLATION leaks on every part (setupAnim never resets translation), so reset it everywhere.
-    // - ROTATION: setupAnim reassigns head xRot/yRot (look) and arm/leg rotation (gait) every frame, so
-    //   those are never stale and are kept. But it does NOT reset body xRot/zRot (only body.yRot=0) or
-    //   head zRot, so a Bedrock emote that pitches/rolls the torso or tilts the head leaves them stuck
-    //   ("dislocated" skeletownie). Let those reset to default here too.
-    private static final String[] TRANSLATABLE_TARGETS =
+    private static final String[] POSED_TARGETS =
             {"head", "body", "left_arm", "right_arm", "left_leg", "right_leg"};
 
-    private static <T extends LivingEntity> void clearStaleResidue(AnimationTargetMap<T> targets) {
-        for (String target : TRANSLATABLE_TARGETS) {
-            ModelPart part = targets.resolve(target).orElse(null);
-            if (part == null) continue;
-            float xr = part.xRot, yr = part.yRot, zr = part.zRot;
-            float xs = part.xScale, ys = part.yScale, zs = part.zScale;
-            part.resetPose();
-            if ("body".equals(target)) {
-                // Drop all body rotation: setupAnim only re-zeroes yRot, so xRot/zRot residue persists.
-                // The pose/EMF/emote sources re-apply body rotation below if any is active.
-            } else if ("head".equals(target)) {
-                part.xRot = xr;
-                part.yRot = yr;
-                // drop head zRot (stale emote head-tilt; setupAnim never resets it)
-            } else {
-                part.xRot = xr;
-                part.yRot = yr;
-                part.zRot = zr;
-            }
-            part.xScale = xs;
-            part.yScale = ys;
-            part.zScale = zs;
+    /**
+     * Clears what last frame's sources left on a host model. Call before {@code setupAnim}, which does
+     * not refresh every channel itself. Doing it afterwards would also wipe this frame's pose: the
+     * attack's torso twist, and whatever another mod's animation put on the body. Scale is kept, since
+     * the proportions gene owns it.
+     */
+    public static <T extends LivingEntity> void clearHostResidue(T entity, HumanoidModel<T> model) {
+        if (isEditorPreview(entity) || isUnanimatedBaby(entity)) return;
+        clearHostResidue(model);
+    }
+
+    static void clearHostResidue(HumanoidModel<?> model) {
+        for (ModelPart part : List.of(model.head, model.body, model.leftArm, model.rightArm,
+                model.leftLeg, model.rightLeg)) {
+            resetKeepingScale(part);
         }
     }
 
     /**
-     * Put back the crouch that {@code HumanoidModel.setupAnim} applied and {@link #clearStaleResidue}
-     * just wiped. Vanilla's crouch lives almost entirely in part TRANSLATIONS (plus body xRot), which
-     * are exactly the channels the residue clear resets to the model default — so without this the
-     * model stands upright while the renderer still drops a crouching entity by 0.125, which reads as
-     * sinking into the floor. An installed EMF/Fresh-Animations pack hid this: its sneak animation
-     * re-posed the model afterwards. Values mirror vanilla; the arm xRot tilt is NOT re-applied
-     * because the residue clear keeps limb rotations, so adding it again would double the bend.
-     *
-     * <p>Runs before the sources, so a pack's own sneak animation still overrides it. Alternate rigs
-     * are excluded: {@link RootAnimationSourceAdapter} re-asserts their crouch through the rig bone
-     * map, deliberately layered on top of the pack pose.</p>
+     * The same for a custom rig, after its {@code setupAnim}: vanilla writes humanoid joint positions
+     * that the rig's own rest pose has to replace. The gait, the look and the attack's twist are kept.
      */
-    static void restoreHostCrouch(HumanoidModel<?> model) {
-        if (!model.crouching) return;
-        model.body.xRot = 0.5f;
-        model.body.y = 3.2f;
-        model.head.y = 4.2f;
-        model.leftArm.y = 5.2f;
-        model.rightArm.y = 5.2f;
-        model.leftLeg.y = 12.2f;
-        model.rightLeg.y = 12.2f;
-        model.leftLeg.z = 4.0f;
-        model.rightLeg.z = 4.0f;
+    private static <T extends LivingEntity> void clearRigResidue(AnimationTargetMap<T> targets, HumanoidModel<?> model) {
+        for (String target : POSED_TARGETS) {
+            ModelPart part = targets.resolve(target).orElse(null);
+            if (part != null) clearRigPart(target, part, model);
+        }
+    }
+
+    static void clearRigPart(String target, ModelPart part, HumanoidModel<?> model) {
+        float xr = part.xRot, yr = part.yRot, zr = part.zRot;
+        float x = part.x, z = part.z;
+        resetKeepingScale(part);
+        boolean attacking = model.attackTime > 0f;
+        if ("body".equals(target)) {
+            if (attacking && part == model.body) part.yRot = yr;
+            return;
+        }
+        part.xRot = xr;
+        part.yRot = yr;
+        // setupAnim never resets the head's roll.
+        if (!"head".equals(target)) part.zRot = zr;
+        if (!attacking) return;
+        // The shoulders travel with the twisting torso, measured from vanilla's joints.
+        if (part == model.rightArm) {
+            part.x += x + 5f;
+            part.z += z;
+        } else if (part == model.leftArm) {
+            part.x += x - 5f;
+            part.z += z;
+        }
+    }
+
+    private static void resetKeepingScale(ModelPart part) {
+        float xs = part.xScale, ys = part.yScale, zs = part.zScale;
+        part.resetPose();
+        part.xScale = xs;
+        part.yScale = ys;
+        part.zScale = zs;
     }
 
     private static <T extends LivingEntity> void clearStaleBend(AnimationTargetMap<T> targets) {
@@ -364,6 +360,12 @@ public final class McaAnimationBridge {
                 EmoteReflection.applyBend(companion, 0f, 0f);
             }
         }
+    }
+
+    private static boolean isUnanimatedBaby(LivingEntity entity) {
+        return entity instanceof VillagerLike<?> villager
+                ? villager.getAgeState() == AgeState.BABY
+                : entity.isBaby();
     }
 
     private static boolean isEditorPreview(LivingEntity entity) {
