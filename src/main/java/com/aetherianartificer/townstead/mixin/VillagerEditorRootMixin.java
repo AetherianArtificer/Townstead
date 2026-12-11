@@ -542,11 +542,23 @@ public abstract class VillagerEditorRootMixin extends Screen {
         }
     }
 
-    /** Strip MCA's fixed 4-button subpage bar; our scrollable tab strip replaces it. */
+    /**
+     * Strip MCA's fixed 4-button subpage bar; our scrollable tab strip replaces it. Only the bar's
+     * row goes: the eye-style label below it reuses the eyes tab's key.
+     */
     @Unique
     private void townstead$removeSubpageTabs() {
+        Integer barY = null;
+        for (GuiEventListener child : children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+                    && "gui.villager_editor.subpage.body".equals(townstead$widgetKey(w))) {
+                barY = w.getY();
+                break;
+            }
+        }
+        if (barY == null) return;
         for (GuiEventListener child : new ArrayList<>(children())) {
-            if (child instanceof net.minecraft.client.gui.components.AbstractWidget w) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget w && w.getY() == barY) {
                 String k = townstead$widgetKey(w);
                 if (k != null && k.startsWith("gui.villager_editor.subpage.")) removeWidget(w);
             }
