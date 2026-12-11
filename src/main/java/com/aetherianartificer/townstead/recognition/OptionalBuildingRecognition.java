@@ -6,6 +6,13 @@ import com.aetherianartificer.townstead.compat.mca.McaBuildingNbt;
 import com.aetherianartificer.townstead.compat.mca.McaBuildingCompat;
 import com.aetherianartificer.townstead.compat.mca.McaBuildings;
 import com.aetherianartificer.townstead.client.catalog.CatalogDataLoader;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import net.conczin.mca.resources.BuildingTypes;
 import net.conczin.mca.resources.data.BuildingType;
 import net.conczin.mca.server.world.data.Building;
@@ -25,6 +32,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,7 +99,7 @@ public final class OptionalBuildingRecognition {
             Map<ResourceLocation, List<BlockPos>> stable = new LinkedHashMap<>();
             blocks.forEach((id, positions) -> stable.put(id, List.copyOf(positions)));
             blocks = Map.copyOf(stable);
-            columns = Set.copyOf(columns);
+            columns = LongSets.unmodifiable(new LongOpenHashSet(columns));
         }
 
         public List<BlockPos> positions() {
@@ -124,6 +132,98 @@ public final class OptionalBuildingRecognition {
     public record Removed(Village village, int buildingId) {}
 
     private record MatchedBlock(ResourceLocation id, Block block, BlockPos pos) {}
+
+    /**
+     * One type's matched blocks, bucketed by 16x16 column so each seed reads only the blocks
+     * near it. A whole field of farmland seeding against itself stalled the server.
+     * Lookups keep the list's order, so ties resolve as a full pass would.
+     */
+    private static final class BlockIndex {
+        private static final int CELL_SHIFT = 3;
+        private final List<MatchedBlock> all;
+        private final Long2ObjectOpenHashMap<IntArrayList> cells = new Long2ObjectOpenHashMap<>();
+        private final Long2IntOpenHashMap byPos = new Long2IntOpenHashMap();
+
+        BlockIndex(List<MatchedBlock> all) {
+            this.all = all;
+            byPos.defaultReturnValue(-1);
+            for (int i = 0; i < all.size(); i++) {
+                BlockPos pos = all.get(i).pos();
+                IntArrayList bucket = cells.get(cell(pos.getX() >> CELL_SHIFT, pos.getZ() >> CELL_SHIFT));
+                if (bucket == null) {
+                    bucket = new IntArrayList();
+                    cells.put(cell(pos.getX() >> CELL_SHIFT, pos.getZ() >> CELL_SHIFT), bucket);
+                }
+                bucket.add(i);
+                byPos.putIfAbsent(pos.asLong(), i);
+            }
+        }
+
+        boolean isEmpty() {
+            return all.isEmpty();
+        }
+
+        @Nullable
+        MatchedBlock at(BlockPos pos) {
+            int i = byPos.get(pos.asLong());
+            return i < 0 ? null : all.get(i);
+        }
+
+        /** Whether any block lies within {@code radius} of {@code center} horizontally. */
+        boolean anyWithin(BlockPos center, int radius) {
+            long radiusSquared = (long) radius * radius;
+            for (int cx = (center.getX() - radius) >> CELL_SHIFT; cx <= (center.getX() + radius) >> CELL_SHIFT; cx++) {
+                for (int cz = (center.getZ() - radius) >> CELL_SHIFT; cz <= (center.getZ() + radius) >> CELL_SHIFT; cz++) {
+                    IntArrayList bucket = cells.get(cell(cx, cz));
+                    if (bucket == null) continue;
+                    for (int j = 0; j < bucket.size(); j++) {
+                        if (horizontalDistSqr(all.get(bucket.getInt(j)).pos(), center) <= radiusSquared) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** Blocks in the cells within {@code radius} columns of {@code center}; callers filter exactly. */
+        List<MatchedBlock> near(BlockPos center, int radius) {
+            LongOpenHashSet keys = new LongOpenHashSet();
+            for (int cx = (center.getX() - radius) >> CELL_SHIFT; cx <= (center.getX() + radius) >> CELL_SHIFT; cx++) {
+                for (int cz = (center.getZ() - radius) >> CELL_SHIFT; cz <= (center.getZ() + radius) >> CELL_SHIFT; cz++) {
+                    keys.add(cell(cx, cz));
+                }
+            }
+            return collect(keys);
+        }
+
+        /** Blocks in the cells holding any of these {@link SiteGeometry#column} columns. */
+        List<MatchedBlock> inColumns(LongSet columns) {
+            LongOpenHashSet keys = new LongOpenHashSet();
+            var it = columns.iterator();
+            while (it.hasNext()) {
+                long column = it.nextLong();
+                keys.add(cell((int) (column >> 32) >> CELL_SHIFT, (int) column >> CELL_SHIFT));
+            }
+            return collect(keys);
+        }
+
+        private List<MatchedBlock> collect(LongOpenHashSet keys) {
+            IntArrayList picked = new IntArrayList();
+            var it = keys.iterator();
+            while (it.hasNext()) {
+                IntArrayList bucket = cells.get(it.nextLong());
+                if (bucket != null) picked.addAll(bucket);
+            }
+            int[] order = picked.toIntArray();
+            Arrays.sort(order);
+            List<MatchedBlock> out = new ArrayList<>(order.length);
+            for (int i : order) out.add(all.get(i));
+            return out;
+        }
+
+        private static long cell(int cx, int cz) {
+            return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+        }
+    }
     private record Existing(Village village, Building building) {}
     /** {@code core}: the recipe group an anchor must belong to; null lets any part anchor. */
     private record TypeEntry(String name, BuildingType type, int reach, @Nullable ResourceLocation core) {}
@@ -132,7 +232,7 @@ public final class OptionalBuildingRecognition {
     /** One pass's rooms. Every seed asks about the same blocks, so each answer is kept for the pass. */
     private static final class Rooms {
         private final List<RoomBounds> bounds = new ArrayList<>();
-        private final Map<Long, Boolean> inside = new HashMap<>();
+        private final Long2ByteOpenHashMap inside = new Long2ByteOpenHashMap();
 
         void add(Village village, Building room) {
             bounds.add(new RoomBounds(village, room));
@@ -187,10 +287,12 @@ public final class OptionalBuildingRecognition {
             List<MatchedBlock> matches = visible.get(i);
             matches.sort(Comparator.comparingDouble(block -> block.pos().distSqr(center)));
             // Only saves work: a seed inside a site of this type already found finds it again.
-            Set<Long> covered = new HashSet<>();
+            LongOpenHashSet covered = new LongOpenHashSet();
             // Only saves work: an anchor is always a solid part when one is in reach, and that part
             // seeds on its own. Every water block of a lake seeding a dock froze the server.
             boolean solidSeedsOnly = needsSolidPart(entry.type());
+            BlockIndex index = new BlockIndex(matches);
+            RequiredParts parts = RequiredParts.of(entry, matches);
             for (MatchedBlock seed : matches) {
                 if (covered.contains(seed.pos().asLong())) continue;
                 if (entry.core() != null && !isCore(entry, seed)) continue;
@@ -198,7 +300,9 @@ public final class OptionalBuildingRecognition {
                 // Mineshafts and caves under the village are not its buildings.
                 if (seed.pos().getY() < minY - VILLAGE_HEIGHT_MARGIN
                         || seed.pos().getY() > maxY + VILLAGE_HEIGHT_MARGIN) continue;
-                Candidate candidate = assemble(level, scan, seed.pos(), entry, matches, rooms, null);
+                if (parts != null && !parts.allWithinReachOf(seed.pos(),
+                        !(seed.block() instanceof LiquidBlock) && !insideRoom(level, rooms, seed.pos()))) continue;
+                Candidate candidate = assemble(level, scan, seed.pos(), entry, index, rooms, null);
                 if (candidate == null) continue;
                 candidate.positions().forEach(pos -> covered.add(pos.asLong()));
                 String key = candidate.typeName() + ':' + candidate.min().asLong() + ':' + candidate.max().asLong();
@@ -324,8 +428,9 @@ public final class OptionalBuildingRecognition {
         }
         List<Candidate> found = new ArrayList<>();
         for (int i = 0; i < family.size(); i++) {
+            BlockIndex index = new BlockIndex(visible.get(i));
             for (BlockPos origin : origins) {
-                Candidate candidate = assemble(level, scan, origin, family.get(i), visible.get(i), rooms, null);
+                Candidate candidate = assemble(level, scan, origin, family.get(i), index, rooms, null);
                 if (candidate != null && overlaps(candidate, min, max)) found.add(candidate);
             }
         }
@@ -348,8 +453,14 @@ public final class OptionalBuildingRecognition {
 
     /** One place, so only one building: the same anchor, or mostly the same ground. */
     private static boolean overlap(Candidate first, Candidate second) {
-        return first.anchor().equals(second.anchor())
-                || SiteGeometry.overlapShare(first.columns(), second.columns()) > OVERLAP_SHARE;
+        if (first.anchor().equals(second.anchor())) return true;
+        // Columns never reach past the extent by more than the link margin: apart, nothing is shared.
+        int margin = SiteRequirements.LINK;
+        if (first.min().getX() - margin > second.max().getX() + margin
+                || second.min().getX() - margin > first.max().getX() + margin
+                || first.min().getZ() - margin > second.max().getZ() + margin
+                || second.min().getZ() - margin > first.max().getZ() + margin) return false;
+        return SiteGeometry.overlapShare(first.columns(), second.columns()) > OVERLAP_SHARE;
     }
 
     /** Whether the block belongs to the recipe group the type's sites grow from. */
@@ -450,7 +561,7 @@ public final class OptionalBuildingRecognition {
                 FENCE_LOOK) >= FENCED_SIDES;
         for (int i = 0; i < types.size(); i++) {
             TypeEntry entry = types.get(i);
-            Candidate candidate = assemble(level, scan, origin, entry, visible.get(i), rooms, found -> {
+            Candidate candidate = assemble(level, scan, origin, entry, new BlockIndex(visible.get(i)), rooms, found -> {
                 if (amidFences && problem[0] == null && nearOwnBlock(level, entry.type(), found.at())) {
                     problem[0] = found;
                     problemType[0] = entry.name();
@@ -526,7 +637,7 @@ public final class OptionalBuildingRecognition {
     private static Set<Long> boxColumns(Building building) {
         BlockPos min = building.getPos0();
         BlockPos max = building.getPos1();
-        Set<Long> columns = new HashSet<>();
+        LongOpenHashSet columns = new LongOpenHashSet();
         for (int x = min.getX(); x <= max.getX(); x++) {
             for (int z = min.getZ(); z <= max.getZ(); z++) columns.add(SiteGeometry.column(x, z));
         }
@@ -757,6 +868,59 @@ public final class OptionalBuildingRecognition {
         return visible;
     }
 
+    /**
+     * Only saves work: every part a seed's site can take lies within a fixed distance of the seed,
+     * so a seed with some required part nowhere in that distance cannot complete. A field of
+     * farmland with no composter ran a full site check from every block of it. Enclosed and
+     * deck sites can reach farther, so their types are not checked here.
+     */
+    private static final class RequiredParts {
+        private final List<BlockIndex> groups;
+        private final int siteReach;
+
+        private RequiredParts(List<BlockIndex> groups, int siteReach) {
+            this.groups = groups;
+            this.siteReach = siteReach;
+        }
+
+        @Nullable
+        static RequiredParts of(TypeEntry entry, List<MatchedBlock> matches) {
+            for (SiteRequirements.Requirement requirement : SiteRequirements.of(entry.name())) {
+                if (!(requirement instanceof SiteRequirements.Patch)
+                        && !(requirement instanceof SiteRequirements.Ground)) return null;
+            }
+            BuildingType type = entry.type();
+            Map<ResourceLocation, Set<ResourceLocation>> groupsOfBlock = new HashMap<>();
+            Map<ResourceLocation, List<MatchedBlock>> byGroup = new LinkedHashMap<>();
+            for (Map.Entry<ResourceLocation, Integer> required : type.getGroups().entrySet()) {
+                if (required.getValue() > 0) byGroup.put(required.getKey(), new ArrayList<>());
+            }
+            if (byGroup.isEmpty()) return null;
+            for (MatchedBlock matched : matches) {
+                Set<ResourceLocation> groups = groupsOfBlock.computeIfAbsent(matched.id(),
+                        id -> type.getGroups(Map.of(id, List.of(matched.pos()))).keySet());
+                for (ResourceLocation group : groups) {
+                    List<MatchedBlock> members = byGroup.get(group);
+                    if (members != null) members.add(matched);
+                }
+            }
+            List<BlockIndex> indexes = new ArrayList<>();
+            for (List<MatchedBlock> members : byGroup.values()) indexes.add(new BlockIndex(members));
+            // The site's spread from its anchor, then the footprint's margin; doubling covers diagonals.
+            return new RequiredParts(indexes, Math.max(entry.reach(), 2 * SiteRequirements.SEED_REACH)
+                    + 2 * SiteRequirements.LINK);
+        }
+
+        /** A seed that is its own anchor (solid, outside rooms) reads around itself; others anywhere in discovery reach. */
+        boolean allWithinReachOf(BlockPos seed, boolean ownAnchor) {
+            int reach = siteReach + (ownAnchor ? 0 : DISCOVERY_RADIUS);
+            for (BlockIndex group : groups) {
+                if (!group.anyWithin(seed, reach)) return false;
+            }
+            return true;
+        }
+    }
+
     private static int[] typesMatching(List<TypeEntry> types, BlockState state) {
         List<Integer> owners = new ArrayList<>();
         for (int i = 0; i < types.size(); i++) {
@@ -789,7 +953,12 @@ public final class OptionalBuildingRecognition {
     }
 
     private static boolean insideRoom(ServerLevel level, Rooms rooms, BlockPos pos) {
-        return rooms.inside.computeIfAbsent(pos.asLong(), ignored -> insideAnyRoom(level, rooms.bounds, pos));
+        if (rooms.bounds.isEmpty()) return false;
+        long key = pos.asLong();
+        if (rooms.inside.containsKey(key)) return rooms.inside.get(key) != 0;
+        boolean inside = insideAnyRoom(level, rooms.bounds, pos);
+        rooms.inside.put(key, (byte) (inside ? 1 : 0));
+        return inside;
     }
 
     private static boolean insideAnyRoom(ServerLevel level, List<RoomBounds> rooms, BlockPos pos) {
@@ -805,7 +974,7 @@ public final class OptionalBuildingRecognition {
     }
 
     private static Candidate assemble(ServerLevel level, SiteRequirements.Scan scan, BlockPos origin,
-                                      TypeEntry entry, List<MatchedBlock> visible, Rooms rooms,
+                                      TypeEntry entry, BlockIndex visible, Rooms rooms,
                                       java.util.function.Consumer<SiteRequirements.Problem> problems) {
         if (visible.isEmpty()) return null;
         BuildingType type = entry.type();
@@ -815,13 +984,18 @@ public final class OptionalBuildingRecognition {
         // two separate stands visible at opposite edges of the scan could satisfy one another's
         // requirements and be registered as a single phantom building.
         long discoverySquared = (long) DISCOVERY_RADIUS * DISCOVERY_RADIUS;
-        BlockPos anchor = visible.stream()
-                .filter(block -> horizontalDistSqr(block.pos(), origin) <= discoverySquared)
-                .filter(block -> !insideRoom(level, rooms, block.pos()))
-                .filter(block -> entry.core() == null || isCore(entry, block))
-                .min(Comparator.<MatchedBlock, Boolean>comparing(block -> block.block() instanceof LiquidBlock)
-                        .thenComparingDouble(block -> block.pos().distSqr(origin)))
-                .map(MatchedBlock::pos).orElse(null);
+        // A solid part standing at the origin is nearer than any other: it is the anchor.
+        MatchedBlock self = visible.at(origin);
+        BlockPos anchor = self != null && !(self.block() instanceof LiquidBlock)
+                && (entry.core() == null || isCore(entry, self)) && !insideRoom(level, rooms, origin)
+                ? origin
+                : visible.near(origin, DISCOVERY_RADIUS).stream()
+                        .filter(block -> horizontalDistSqr(block.pos(), origin) <= discoverySquared)
+                        .filter(block -> entry.core() == null || isCore(entry, block))
+                        .filter(block -> !insideRoom(level, rooms, block.pos()))
+                        .min(Comparator.<MatchedBlock, Boolean>comparing(block -> block.block() instanceof LiquidBlock)
+                                .thenComparingDouble(block -> block.pos().distSqr(origin)))
+                        .map(MatchedBlock::pos).orElse(null);
         if (anchor == null) return null;
         // The site comes first where a type declares one: its cells, not a radius, decide which
         // ingredients belong. A fence on the far side of the village is not part of this paddock
@@ -837,7 +1011,7 @@ public final class OptionalBuildingRecognition {
             }
             siteCells = site.cells();
         }
-        Set<Long> footprint = SiteGeometry.columnsNear(
+        LongSet footprint = SiteGeometry.columnsNear(
                 siteCells.stream().map(pos -> SiteGeometry.pack(pos.getX(), pos.getY(), pos.getZ())).toList(),
                 SiteRequirements.LINK);
         long reachSquared = (long) entry.reach() * entry.reach();
@@ -849,7 +1023,9 @@ public final class OptionalBuildingRecognition {
 
         List<MatchedBlock> kept = new ArrayList<>();
         Map<ResourceLocation, List<MatchedBlock>> liquids = new LinkedHashMap<>();
-        for (MatchedBlock matched : visible) {
+        List<MatchedBlock> inReach = footprint.isEmpty()
+                ? visible.near(anchor, entry.reach()) : visible.inColumns(footprint);
+        for (MatchedBlock matched : inReach) {
             if (matched.pos().getY() < floor || matched.pos().getY() > ceiling) continue;
             if (footprint.isEmpty()
                     ? horizontalDistSqr(matched.pos(), anchor) > reachSquared

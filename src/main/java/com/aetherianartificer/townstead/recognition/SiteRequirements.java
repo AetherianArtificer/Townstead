@@ -61,7 +61,7 @@ public final class SiteRequirements {
     private static final int DEFAULT_MAX_DROP = 6;
     private static final int DEFAULT_LINK = 2;
     private static final int DEFAULT_MAX_INTERIOR = 4096;
-    private static final int SEED_REACH = 2;
+    static final int SEED_REACH = 2;
     private static final int MAX_CELLS = 8192;
     private static final TagKey<Block> NATURAL_SURFACES = TagKey.create(
             Registries.BLOCK, ResourceLocation.tryParse("townstead:natural_surfaces"));

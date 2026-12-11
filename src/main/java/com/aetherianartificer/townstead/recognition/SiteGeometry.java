@@ -1,10 +1,12 @@
 package com.aetherianartificer.townstead.recognition;
 
-import java.util.ArrayDeque;
+import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.longs.LongSets;
+
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -58,8 +60,15 @@ public final class SiteGeometry {
         Set<Long> small = first.size() <= second.size() ? first : second;
         Set<Long> large = small == first ? second : first;
         int shared = 0;
-        for (long cell : small) {
-            if (large.contains(cell)) shared++;
+        if (small instanceof LongSet smallCells && large instanceof LongSet largeCells) {
+            var it = smallCells.iterator();
+            while (it.hasNext()) {
+                if (largeCells.contains(it.nextLong())) shared++;
+            }
+        } else {
+            for (long cell : small) {
+                if (large.contains(cell)) shared++;
+            }
         }
         return (double) shared / small.size();
     }
@@ -90,8 +99,8 @@ public final class SiteGeometry {
      */
     public static Set<Long> patch(Collection<Long> seeds, CellTest member, int seedReach, int link,
                                   int originX, int originZ, int radius, int maxCells) {
-        Set<Long> cells = new HashSet<>();
-        Deque<Long> queue = new ArrayDeque<>();
+        LongOpenHashSet cells = new LongOpenHashSet();
+        LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
         for (long seed : seeds) {
             int sx = x(seed), sy = y(seed), sz = z(seed);
             for (int dx = -seedReach; dx <= seedReach; dx++) {
@@ -99,14 +108,14 @@ public final class SiteGeometry {
                     for (int dy = -seedReach - 1; dy <= 1; dy++) {
                         if (!member.test(sx + dx, sy + dy, sz + dz)) continue;
                         long cell = pack(sx + dx, sy + dy, sz + dz);
-                        if (cells.add(cell)) queue.add(cell);
+                        if (cells.add(cell)) queue.enqueue(cell);
                     }
                 }
             }
         }
         long radiusSquared = (long) radius * radius;
         while (!queue.isEmpty() && cells.size() < maxCells) {
-            long current = queue.poll();
+            long current = queue.dequeueLong();
             int cx = x(current), cy = y(current), cz = z(current);
             for (int dx = -link; dx <= link; dx++) {
                 for (int dz = -link; dz <= link; dz++) {
@@ -118,7 +127,7 @@ public final class SiteGeometry {
                         long next = pack(nx, ny, nz);
                         if (cells.contains(next) || !member.test(nx, ny, nz)) continue;
                         cells.add(next);
-                        queue.add(next);
+                        queue.enqueue(next);
                     }
                 }
             }
@@ -193,17 +202,26 @@ public final class SiteGeometry {
      * belonging is being above or beside its ground, at any height, so a lantern counts from the
      * top of a mast while a fence across the village never does.
      */
-    public static Set<Long> columnsNear(Collection<Long> cells, int reach) {
-        if (cells.isEmpty()) return Set.of();
-        Set<Long> columns = new HashSet<>();
-        for (long cell : cells) {
-            int cx = x(cell);
-            int cz = z(cell);
-            for (int dx = -reach; dx <= reach; dx++) {
-                for (int dz = -reach; dz <= reach; dz++) {
-                    columns.add(column(cx + dx, cz + dz));
-                }
-            }
+    public static LongSet columnsNear(Collection<Long> cells, int reach) {
+        if (cells.isEmpty()) return LongSets.EMPTY_SET;
+        // The square around each column, grown along x and then along z.
+        LongOpenHashSet base = new LongOpenHashSet();
+        for (long cell : cells) base.add(column(x(cell), z(cell)));
+        LongOpenHashSet rows = new LongOpenHashSet();
+        var it = base.iterator();
+        while (it.hasNext()) {
+            long column = it.nextLong();
+            int cx = (int) (column >> 32);
+            int cz = (int) column;
+            for (int dx = -reach; dx <= reach; dx++) rows.add(column(cx + dx, cz));
+        }
+        LongOpenHashSet columns = new LongOpenHashSet();
+        it = rows.iterator();
+        while (it.hasNext()) {
+            long column = it.nextLong();
+            int cx = (int) (column >> 32);
+            int cz = (int) column;
+            for (int dz = -reach; dz <= reach; dz++) columns.add(column(cx, cz + dz));
         }
         return columns;
     }
@@ -215,8 +233,8 @@ public final class SiteGeometry {
      */
     public static Set<Long> surface(Collection<Long> seeds, CellTest surface, int seedReach,
                                     int originX, int originZ, int radius, int maxCells) {
-        Set<Long> cells = new HashSet<>();
-        Deque<Long> queue = new ArrayDeque<>();
+        LongOpenHashSet cells = new LongOpenHashSet();
+        LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
         for (long seed : seeds) {
             int sx = x(seed);
             int sy = y(seed);
@@ -226,14 +244,14 @@ public final class SiteGeometry {
                     for (int dy = -seedReach - 1; dy <= 1; dy++) {
                         if (!surface.test(sx + dx, sy + dy, sz + dz)) continue;
                         long cell = pack(sx + dx, sy + dy, sz + dz);
-                        if (cells.add(cell)) queue.add(cell);
+                        if (cells.add(cell)) queue.enqueue(cell);
                     }
                 }
             }
         }
         long radiusSquared = (long) radius * radius;
         while (!queue.isEmpty() && cells.size() < maxCells) {
-            long current = queue.poll();
+            long current = queue.dequeueLong();
             int cx = x(current);
             int cy = y(current);
             int cz = z(current);
@@ -248,7 +266,7 @@ public final class SiteGeometry {
                     long next = pack(nx, ny, nz);
                     if (cells.contains(next) || !surface.test(nx, ny, nz)) continue;
                     cells.add(next);
-                    queue.add(next);
+                    queue.enqueue(next);
                 }
             }
         }
