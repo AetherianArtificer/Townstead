@@ -1,6 +1,9 @@
 package com.aetherianartificer.townstead.client.animation;
 
-import net.conczin.mca.client.model.CommonVillagerModel;
+import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
+//? if forge {
+/*import net.conczin.mca.client.model.CommonVillagerModel;
+*///?}
 import net.conczin.mca.entity.VillagerLike;
 import net.conczin.mca.entity.ai.relationship.VillagerDimensions;
 import net.minecraft.client.model.HumanoidModel;
@@ -15,10 +18,17 @@ public record McaRigScale(
     private static final McaRigScale VANILLA = new McaRigScale(1.0F, 1.0F, 1.0F);
 
     public static <T extends LivingEntity> McaRigScale from(T entity, HumanoidModel<T> model) {
-        if (!(model instanceof CommonVillagerModel<?> commonModel)) return VANILLA;
-
-        VillagerLike<?> villager = CommonVillagerModel.getVillager(entity);
+        //? if neoforge {
+        if (!McaClientCompat.isVillagerModel(model) && !McaClientCompat.isGeneticsPlayerModel(model, entity)) {
+            return VANILLA;
+        }
+        VillagerLike<?> villager = McaClientCompat.villager(entity);
+        VillagerDimensions dimensions = villager.getVillagerDimensions();
+        //?} else {
+        /*if (!(model instanceof CommonVillagerModel<?> commonModel)) return VANILLA;
+        VillagerLike<?> villager = McaClientCompat.villager(entity);
         VillagerDimensions dimensions = commonModel.getDimensions();
+        *///?}
         //? if neoforge {
         float width = villager == null ? dimensions.getWidth() : villager.getVisualHorizontalScaleFactor();
         float height = villager == null ? dimensions.getHeight() : villager.getVisualVerticalScaleFactor();

@@ -36,7 +36,7 @@ public abstract class ForeignPlayerRendererBodyMixin<T extends LivingEntity> ext
     private void townstead$restoreForeignBody(T entity, boolean bodyVisible, boolean translucent,
                                                boolean glowing, CallbackInfoReturnable<RenderType> cir) {
         if (cir.getReturnValue() != null || !(entity instanceof Player)) return;
-        if ((Object) this instanceof PlayerRenderer || !MCAClient.useVillagerRenderer(entity.getUUID())) return;
+        if ((Object) this instanceof PlayerRenderer || !com.aetherianartificer.townstead.compat.mca.McaClientCompat.usesVillagerModel(entity.getUUID())) return;
         ResourceLocation texture = getTextureLocation(entity);
         @SuppressWarnings("unchecked")
         LivingEntityRenderer<T, ?> self = (LivingEntityRenderer<T, ?>) (Object) this;

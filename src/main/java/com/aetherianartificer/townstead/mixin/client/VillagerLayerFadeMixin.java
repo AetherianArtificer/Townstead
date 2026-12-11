@@ -26,10 +26,56 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * hooks ({@code VillagerBodyLayerSuppressMixin} cancels {@code render}); their fade lives
  * in {@code SpeciesRigLayer}.
  */
+//? if neoforge {
 @Mixin(VillagerLayer.class)
 public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
 
     /** The current pass's fade, stashed for renderModel which has no entity parameter. */
+    @Unique
+    private static final ThreadLocal<Float> townstead$fade = ThreadLocal.withInitial(() -> 1f);
+
+    /** Whether this pass draws the faded body translucent (mid-fade and not glowing). */
+    @Unique
+    private static final ThreadLocal<Boolean> townstead$translucent = ThreadLocal.withInitial(() -> false);
+
+    // renderFinal is abstract here, so the body stays visible through the fade at render's own check.
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render", remap = false,
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInvisible()Z"))
+    private boolean townstead$fadeVisible(LivingEntity entity,
+                                          com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original,
+                                          @com.llamalad7.mixinextras.sugar.Local(argsOnly = true, ordinal = 2) float partialTick) {
+        float fade = InvisFade.alpha(entity, partialTick);
+        townstead$fade.set(fade);
+        townstead$translucent.set(fade > 0f && fade < 1f
+                && !net.minecraft.client.Minecraft.getInstance().shouldEntityAppearGlowing(entity));
+        return original.call(entity) && fade <= 0f;
+    }
+
+    @Inject(method = "getRenderLayer", remap = false, at = @At("HEAD"), cancellable = true)
+    private void townstead$fadeRenderLayer(CallbackInfoReturnable<RenderType> cir,
+                                           @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) ResourceLocation texture) {
+        // The cutout render type ignores vertex alpha; MCA's own translucent choice blends it.
+        // Glowing keeps its outline path so a glowing entity still outlines while fading.
+        if (townstead$translucent.get()) {
+            cir.setReturnValue(RenderType.itemEntityTranslucentCull(texture));
+        }
+    }
+
+    @ModifyVariable(method = "renderModel", remap = false, at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    private int townstead$fadeColor(int color) {
+        float fade = townstead$fade.get();
+        if (fade >= 1f) return color;
+        int alpha = (color >>> 24) & 0xFF;
+        // A zero-alpha pass (MCA's overlay constant) is left exactly as MCA renders it today.
+        if (alpha == 0) return color;
+        return (Math.round(alpha * fade) << 24) | (color & 0xFFFFFF);
+    }
+}
+//?} else {
+/*@Mixin(VillagerLayer.class)
+public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
+
+    // The current pass's fade, stashed for renderModel which has no entity parameter.
     @Unique
     private static final ThreadLocal<Float> townstead$fade = ThreadLocal.withInitial(() -> 1f);
 
@@ -52,18 +98,7 @@ public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
         }
     }
 
-    //? if neoforge {
-    @ModifyVariable(method = "renderModel", remap = false, at = @At("HEAD"), argsOnly = true, ordinal = 1)
-    private int townstead$fadeColor(int color) {
-        float fade = townstead$fade.get();
-        if (fade >= 1f) return color;
-        int alpha = (color >>> 24) & 0xFF;
-        // A zero-alpha pass (MCA's overlay constant) is left exactly as MCA renders it today.
-        if (alpha == 0) return color;
-        return (Math.round(alpha * fade) << 24) | (color & 0xFFFFFF);
-    }
-    //?} else {
-    /*@org.spongepowered.asm.mixin.injection.ModifyArg(method = "renderModel", remap = false,
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "renderModel", remap = false,
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/client/model/HumanoidModel;m_7695_(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V"),
             index = 7)
@@ -71,5 +106,5 @@ public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
         float fade = townstead$fade.get();
         return fade >= 1f ? alpha : alpha * fade;
     }
-    *///?}
 }
+*///?}

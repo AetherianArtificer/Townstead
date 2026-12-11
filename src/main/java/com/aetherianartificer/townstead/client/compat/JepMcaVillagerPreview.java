@@ -76,7 +76,7 @@ public final class JepMcaVillagerPreview {
         villager.getTraits().randomize();
         villager.setAgeState(AgeState.byCurrentAge(villager.getAge()));
         villager.initializeSkin(false);
-        villager.validateClothes();
+        com.aetherianartificer.townstead.compat.mca.McaClientCompat.validateAppearance(villager);
         villager.refreshDimensions();
     }
 

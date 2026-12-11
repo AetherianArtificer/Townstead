@@ -92,7 +92,7 @@ public final class RootsClientCommands {
         var worn = com.aetherianartificer.townstead.client.attachment.AttachmentRenderLayer.worn(mc.player);
         long drawable = worn.stream()
                 .filter(com.aetherianartificer.townstead.client.attachment.AttachmentClient::drawable).count();
-        String mode = net.conczin.mca.MCAClient.useVillagerRenderer(mc.player.getUUID()) ? "villager"
+        String mode = com.aetherianartificer.townstead.compat.mca.McaClientCompat.usesVillagerModel(mc.player.getUUID()) ? "villager"
                 : net.conczin.mca.MCAClient.useGeneticsRenderer(mc.player.getUUID()) ? "player" : "vanilla or none";
         String report = "Attachments: " + com.aetherianartificer.townstead.client.attachment.AttachmentClient.status()
                 + "; root " + RootClientStore.resolve(mc.player) + ", model " + mode

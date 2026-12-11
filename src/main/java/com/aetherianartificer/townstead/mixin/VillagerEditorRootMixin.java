@@ -877,7 +877,11 @@ public abstract class VillagerEditorRootMixin extends Screen {
         var gender = villager.getGenetics().getGender();
         List<net.conczin.mca.resources.data.skin.Clothing> out = new ArrayList<>();
         for (net.conczin.mca.resources.data.skin.Clothing clothing
-                : net.conczin.mca.client.resources.ClientSkinCatalog.clothing().values()) {
+                //? if neoforge {
+                : net.conczin.mca.client.resources.ClientAppearanceCatalog.clothing().values()) {
+                //?} else {
+                /*: net.conczin.mca.client.resources.ClientSkinCatalog.clothing().values()) {
+                *///?}
             if (look.fits(clothing.getIdentifier())
                     && net.conczin.mca.resources.SkinSelection.matchesGender(clothing, gender)) out.add(clothing);
         }
@@ -1321,7 +1325,11 @@ public abstract class VillagerEditorRootMixin extends Screen {
         }
 
         GeneSliderWidget faceSlider = null;
-        String faceKey = Genetics.FACE.getTranslationKey();
+        //? if neoforge {
+        String faceKey = "";   // MCA's eye page has no face slider to take over
+        //?} else {
+        /*String faceKey = Genetics.FACE.getTranslationKey();
+        *///?}
         for (GuiEventListener child : children()) {
             if (child instanceof GeneSliderWidget s && faceKey.equals(townstead$widgetKey(s))) {
                 faceSlider = s;
@@ -2011,9 +2019,8 @@ public abstract class VillagerEditorRootMixin extends Screen {
     //? if neoforge {
     @Inject(method = "renderPreviewEntity", remap = false, require = 0, at = @At("HEAD"))
     private void townstead$calmPreviewEntity(
-            GuiGraphics context, int x0, int y0, int x1, int y1, int size,
-            float mouseX, float mouseY, net.minecraft.world.entity.LivingEntity entity,
-            float rotationOffset, CallbackInfo ci
+            CallbackInfoReturnable<Integer> ci,
+            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.world.entity.LivingEntity entity
     ) {
         entity.setOnGround(true);
         entity.fallDistance = 0f;

@@ -75,18 +75,18 @@ public final class FaceplateDisguiseClient {
             return;
         }
         UUID owner = entity.getUUID();
-        boolean had = MCAClient.playerData.containsKey(owner);
-        VillagerLike<?> own = MCAClient.playerData.get(owner);
-        VillagerLike<?> shown = disguise.shown() == null ? null : MCAClient.playerData.get(disguise.shown());
-        if (shown != null) MCAClient.playerData.put(owner, shown);
-        else MCAClient.playerData.remove(owner);
+        boolean had = com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().containsKey(owner);
+        VillagerLike<?> own = com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().get(owner);
+        VillagerLike<?> shown = disguise.shown() == null ? null : com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().get(disguise.shown());
+        if (shown != null) com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().put(owner, shown);
+        else com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().remove(owner);
         RENDERING.push(new Frame(entity.getId(), disguise, owner, had, own));
     }
 
     public static void endRender() {
         Frame frame = RENDERING.poll();
         if (frame == null || frame.disguise() == null) return;
-        if (frame.had()) MCAClient.playerData.put(frame.owner(), frame.own());
-        else MCAClient.playerData.remove(frame.owner());
+        if (frame.had()) com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().put(frame.owner(), frame.own());
+        else com.aetherianartificer.townstead.compat.mca.McaClientCompat.playerData().remove(frame.owner());
     }
 }

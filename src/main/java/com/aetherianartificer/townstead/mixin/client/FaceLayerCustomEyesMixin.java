@@ -6,6 +6,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.conczin.mca.client.render.layer.FaceLayer;
 import net.conczin.mca.client.render.layer.VillagerLayer;
 import net.minecraft.client.model.HumanoidModel;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerOverlayModel;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+//?}
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,9 +31,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * never reaches {@code VillagerLayer.renderFinal}, so the two can never both fire. The face-layer
  * filter keeps the {@code VillagerLayer} case scoped. {@code renderFinal} is MCA's own method
  * either way, hence {@code remap=false}. The model field lives on the superclass, reached by cast
- * rather than a {@code @Shadow} that wouldn't traverse the hierarchy.</p>
+ * rather than a {@code @Shadow} that wouldn't traverse the hierarchy. MCA 7.8 passes the layer's
+ * visibility as one record, and the mixin extends {@code VillagerLayer} to name it.</p>
  */
-@Mixin({FaceLayer.class, VillagerLayer.class})
+//? if neoforge {
+@Mixin(FaceLayer.class)
+public abstract class FaceLayerCustomEyesMixin<T extends LivingEntity> extends VillagerLayer<T> {
+
+    protected FaceLayerCustomEyesMixin(RenderLayerParent<T, PlayerModel<T>> renderer, VillagerOverlayModel<T> model) {
+        super(renderer, model);
+    }
+
+    @Inject(method = "renderFinal", at = @At("HEAD"), cancellable = true, remap = false, expect = 1)
+    private void townstead$customEyes(PoseStack transform, MultiBufferSource provider, int light, T villager,
+                                      float tickDelta, Visibility visibility, CallbackInfo ci) {
+        // A line being said in a conversation: brows go on before the eyes, either kind.
+        TalkingBrows.render(model, transform, provider, light, villager, visibility.visible());
+        if (HumanoidEyes.render(model, transform, provider, light, villager, visibility.visible(),
+                visibility.glowing())) {
+            ci.cancel();
+        }
+    }
+}
+//?} else {
+/*@Mixin({FaceLayer.class, VillagerLayer.class})
 public abstract class FaceLayerCustomEyesMixin<T extends LivingEntity, M extends HumanoidModel<T>> {
 
     @Inject(method = "renderFinal", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
@@ -44,3 +70,4 @@ public abstract class FaceLayerCustomEyesMixin<T extends LivingEntity, M extends
         }
     }
 }
+*///?}

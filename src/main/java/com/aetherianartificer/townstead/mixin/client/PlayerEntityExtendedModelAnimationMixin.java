@@ -2,7 +2,12 @@ package com.aetherianartificer.townstead.mixin.client;
 
 import com.aetherianartificer.townstead.client.animation.McaAnimationBridge;
 import com.aetherianartificer.townstead.client.animation.emote.loader.EmoteReflection;
-import net.conczin.mca.client.model.PlayerEntityExtendedModel;
+import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
+//? if neoforge {
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.PlayerEntityExtendedModel;
+*///?}
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,7 +15,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(PlayerEntityExtendedModel.class)
+// MCA 7.8 draws a genetics player with the vanilla player model; older MCA swaps in its own.
+//? if neoforge {
+@Mixin(PlayerModel.class)
+//?} else {
+/*@Mixin(PlayerEntityExtendedModel.class)
+*///?}
 public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEntity> {
     // Runs BEFORE super.setupAnim (which is where playerAnim applies emote bend). playerAnim's
     // BipedEntityModelMixin registers bend mutators on this model's parts once, at construction.
@@ -35,8 +45,11 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
             CallbackInfo ci
     ) {
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
+        boolean genetics = McaClientCompat.isGeneticsPlayerModel(model, player);
+        if (!genetics && !McaClientCompat.isSharedPlayerModel(model, player)) return;
         com.aetherianartificer.townstead.client.species.RigWearables.restoreHostScales(model);
-        McaAnimationBridge.clearHostResidue(player, (PlayerEntityExtendedModel<T>) (Object) this);
+        McaAnimationBridge.clearHostResidue(player, (HumanoidModel<T>) (Object) this);
+        if (!genetics) return;
         // The MCA/EMF model variant can differ from the one PlayerRenderer primed.
         // Set this before vanilla setupAnim so the body AND arms receive the crouch pose.
         model.crouching = player.isCrouching();
@@ -62,9 +75,18 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
             float headPitch,
             CallbackInfo ci
     ) {
+        if (!McaClientCompat.isGeneticsPlayerModel((HumanoidModel<?>) (Object) this, player)) {
+            // A player MCA does not shape draws plain: clear what the last shaped player left.
+            if (McaClientCompat.isSharedPlayerModel((HumanoidModel<?>) (Object) this, player)) {
+                HumanoidModel<?> shared = (HumanoidModel<?>) (Object) this;
+                com.aetherianartificer.townstead.client.species.BuildProportions.reset(shared);
+                com.aetherianartificer.townstead.client.species.RigWearables.suppressHostBoots(shared, false);
+            }
+            return;
+        }
         McaAnimationBridge.apply(
                 player,
-                (PlayerEntityExtendedModel<T>) (Object) this,
+                (HumanoidModel<T>) (Object) this,
                 limbAngle,
                 limbDistance,
                 animationProgress,

@@ -1,7 +1,11 @@
 package com.aetherianartificer.townstead.client.animation;
 
 import com.aetherianartificer.townstead.root.rig.RigDefinition;
-import net.conczin.mca.client.model.VillagerEntityModelMCA;
+//? if neoforge {
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,12 +42,27 @@ public final class AnimationTargetMap<T extends LivingEntity> {
         targets.put("right_leg", model.rightLeg);
         targets.put("left_leg", model.leftLeg);
 
-        if (model instanceof VillagerEntityModelMCA<?> mca) {
-            bendCompanions.put("left_arm", List.of(mca.leftArmwear));
-            bendCompanions.put("right_arm", List.of(mca.rightArmwear));
-            bendCompanions.put("left_leg", List.of(mca.leftLegwear));
-            bendCompanions.put("right_leg", List.of(mca.rightLegwear));
+        ModelPart[] wear = wearParts(model);
+        if (wear != null) {
+            bendCompanions.put("left_arm", List.of(wear[0]));
+            bendCompanions.put("right_arm", List.of(wear[1]));
+            bendCompanions.put("left_leg", List.of(wear[2]));
+            bendCompanions.put("right_leg", List.of(wear[3]));
         }
+    }
+
+    /** The outer sleeve and trouser parts that follow the limbs: left/right arm, left/right leg. */
+    private static ModelPart[] wearParts(HumanoidModel<?> model) {
+        //? if neoforge {
+        if (model instanceof PlayerModel<?> player) {
+            return new ModelPart[]{player.leftSleeve, player.rightSleeve, player.leftPants, player.rightPants};
+        }
+        //?} else {
+        /*if (model instanceof VillagerEntityModelMCA<?> mca) {
+            return new ModelPart[]{mca.leftArmwear, mca.rightArmwear, mca.leftLegwear, mca.rightLegwear};
+        }
+        *///?}
+        return null;
     }
 
     /**
@@ -91,11 +110,16 @@ public final class AnimationTargetMap<T extends LivingEntity> {
                 && targets.get("body") == model.body && targets.get("left_arm") == model.leftArm
                 && targets.get("right_arm") == model.rightArm && targets.get("left_leg") == model.leftLeg
                 && targets.get("right_leg") == model.rightLeg
-                && (!(model instanceof VillagerEntityModelMCA<?> mca)
-                    || bendCompanions.get("left_arm").get(0) == mca.leftArmwear
-                    && bendCompanions.get("right_arm").get(0) == mca.rightArmwear
-                    && bendCompanions.get("left_leg").get(0) == mca.leftLegwear
-                    && bendCompanions.get("right_leg").get(0) == mca.rightLegwear);
+                && matchesWear(wearParts(model));
+    }
+
+    private boolean matchesWear(ModelPart[] wear) {
+        if (wear == null) return bendCompanions.isEmpty();
+        return bendCompanions.containsKey("left_arm")
+                && bendCompanions.get("left_arm").get(0) == wear[0]
+                && bendCompanions.get("right_arm").get(0) == wear[1]
+                && bendCompanions.get("left_leg").get(0) == wear[2]
+                && bendCompanions.get("right_leg").get(0) == wear[3];
     }
 
     private boolean matchesRig(ModelPart root, RigDefinition def) {

@@ -1,7 +1,12 @@
 package com.aetherianartificer.townstead.mixin.client;
 
 import com.aetherianartificer.townstead.client.animation.emote.loader.EmoteReflection;
-import net.conczin.mca.client.model.VillagerEntityModelMCA;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerPlayerModel;
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,7 +37,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * layer instances and ensure the clothing layer's sleeve bends with the
  * villager's inner arm during emotes.</p>
  */
-@Mixin(VillagerEntityModelMCA.class)
+//? if neoforge {
+@Mixin(VillagerPlayerModel.class)
+public abstract class VillagerEntityModelMcaCopyWearMixin<T extends LivingEntity & VillagerLike<T>> {
+
+    // Every villager model, layer copies included, is built through this constructor.
+    @Inject(method = "<init>(Lnet/minecraft/client/model/geom/ModelPart;ZZ)V", at = @At("RETURN"))
+    private void townstead$initBendOnWearLayers(net.minecraft.client.model.geom.ModelPart root, boolean slim,
+                                                boolean overlay, CallbackInfo ci) {
+        PlayerModel<?> self = (PlayerModel<?>) (Object) this;
+        EmoteReflection.attachBendMutator(self.leftSleeve);
+        EmoteReflection.attachBendMutator(self.rightSleeve);
+        EmoteReflection.attachBendMutator(self.leftPants);
+        EmoteReflection.attachBendMutator(self.rightPants);
+        EmoteReflection.attachBendMutator(self.jacket);
+    }
+}
+//?} else {
+/*@Mixin(VillagerEntityModelMCA.class)
 public abstract class VillagerEntityModelMcaCopyWearMixin<T extends LivingEntity & VillagerLike<T>> {
 
     @Inject(method = "<init>", at = @At("RETURN"))
@@ -45,3 +67,4 @@ public abstract class VillagerEntityModelMcaCopyWearMixin<T extends LivingEntity
         EmoteReflection.attachBendMutator(self.bodyWear);
     }
 }
+*///?}

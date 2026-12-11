@@ -1,6 +1,10 @@
 package com.aetherianartificer.townstead.mixin.client;
 
-import net.conczin.mca.client.model.VillagerEntityBaseModelMCA;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerPlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityBaseModelMCA;
+*///?}
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,7 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code copyPropertiesTo}. Generic (non-humanoid) rigs do not come through here at all -- they take their
  * authored {@code poses.crouch} in {@code SpeciesRigLayer}, off the same pose flag.</p>
  */
-@Mixin(VillagerEntityBaseModelMCA.class)
+//? if neoforge {
+@Mixin(VillagerPlayerModel.class)
+//?} else {
+/*@Mixin(VillagerEntityBaseModelMCA.class)
+*///?}
 public abstract class VillagerCrouchPoseMixin<T extends LivingEntity & VillagerLike<T>> {
 
     //? if neoforge {

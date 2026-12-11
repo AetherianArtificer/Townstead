@@ -1,8 +1,6 @@
 package com.aetherianartificer.townstead.client.animation;
 
-import net.conczin.mca.client.model.CommonVillagerModel;
-import net.conczin.mca.client.model.PlayerEntityExtendedModel;
-import net.conczin.mca.client.model.VillagerEntityBaseModelMCA;
+import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
 import net.conczin.mca.entity.VillagerLike;
 import net.conczin.mca.entity.ai.relationship.AgeState;
 import net.minecraft.client.model.HumanoidModel;
@@ -21,7 +19,7 @@ public record McaAnimationParameters(
             float animationProgress,
             float headYaw
     ) {
-        if (model instanceof VillagerEntityBaseModelMCA<?> && entity instanceof VillagerLike<?> villager) {
+        if (McaClientCompat.isVillagerModel(model) && entity instanceof VillagerLike<?> villager) {
             if (villager.getAgeState() == AgeState.BABY && !entity.isPassenger()) {
                 limbDistance = (float) Math.sin(entity.tickCount / 12.0F);
                 limbAngle = (float) Math.cos(entity.tickCount / 9.0F) * 3.0F;
@@ -35,8 +33,8 @@ public record McaAnimationParameters(
             //?} else {
             /*limbAngle /= 1.2F;
             *///?}
-        } else if (model instanceof PlayerEntityExtendedModel<?>) {
-            VillagerLike<?> villager = CommonVillagerModel.getVillager(entity);
+        } else if (McaClientCompat.isGeneticsPlayerModel(model, entity)) {
+            VillagerLike<?> villager = com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity);
             if (villager.getAgeState() == AgeState.BABY && !entity.isPassenger()) {
                 limbDistance = (float) Math.sin(entity.tickCount / 12.0F);
                 limbAngle = (float) Math.cos(entity.tickCount / 9.0F) * 3.0F;

@@ -9,6 +9,16 @@ import com.aetherianartificer.townstead.root.RootCatalogEntry;
 import com.aetherianartificer.townstead.root.gene.AllelePayload;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.conczin.mca.client.render.layer.VillagerLayer;
+//? if neoforge {
+import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
+import net.conczin.mca.client.model.MCAModelGeometry;
+import net.conczin.mca.client.model.VillagerOverlayModel;
+import net.conczin.mca.client.render.VillagerLikeEntityMCARenderer;
+import net.conczin.mca.entity.VillagerLike;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+//?}
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -33,8 +43,70 @@ import java.util.Set;
  * bearer's resolved skin tone, or by their rendered hair colour. Inserted before
  * MCA's {@code FaceLayer} on a shell dilated between the skin and face layers.
  */
-public class SkinOverlayLayer<T extends LivingEntity, M extends HumanoidModel<T>> extends VillagerLayer<T, M> {
+//? if neoforge {
+public class SkinOverlayLayer<T extends LivingEntity> extends VillagerLayer<T> {
     // A second instance sits after MCA's FaceLayer for overlays declared {@code "layer":"over_face"}.
+    private final boolean overFace;
+    private final boolean slim;
+    private final RenderLayerParent<T, PlayerModel<T>> renderer;
+
+    public SkinOverlayLayer(RenderLayerParent<T, PlayerModel<T>> renderer, float dilation, boolean slim, boolean overFace) {
+        super(renderer, new VillagerOverlayModel<>(LayerDefinition.create(
+                MCAModelGeometry.overlayData(new CubeDeformation(dilation), slim), 64, 64).bakeRoot(), slim));
+        this.renderer = renderer;
+        this.slim = slim;
+        this.overFace = overFace;
+    }
+
+    @Override
+    public void render(PoseStack transform, MultiBufferSource provider, int light, T entity, float limbAngle,
+                       float limbDistance, float tickDelta, float animationProgress, float headYaw, float headPitch) {
+        // MCA villagers swap between a wide and a slim body; only the matching shell draws.
+        if (renderer instanceof VillagerLikeEntityMCARenderer<?> villagerRenderer
+                && villagerRenderer.isUsingSlimModel() != slim) return;
+        super.render(transform, provider, light, entity, limbAngle, limbDistance, tickDelta, animationProgress, headYaw, headPitch);
+    }
+
+    @Override
+    protected void configureModel(T entity) {
+        VillagerLike<?> villager = McaClientCompat.villager(entity);
+        if (villager != null) model.applyMorphology(villager);
+    }
+
+    @Override
+    protected boolean isTranslucent() {
+        return true;
+    }
+
+    @Override
+    protected void renderFinal(PoseStack transform, MultiBufferSource provider, int light, T entity,
+                               float tickDelta, Visibility visibility) {
+        int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0);
+        // Fade with the body under it (pheno:opacity, invisibility), so marks don't float solid on a ghost.
+        float fade = InvisFade.alpha(entity, tickDelta);
+        for (String geneId : orderedOverlayGenes(entity)) {
+            GeneCatalogEntry gene = RootCatalogClient.gene(geneId);
+            if (gene.skinOverlayOverFace() != overFace) continue;
+            Material material = materialFor(entity, gene);
+            if (material == null) continue;
+            if (gene.skinOverlayGlow()) {
+                if (visibility.visible()) drawGlow(transform, provider, material.texture(), material.color());
+                continue;
+            }
+            renderModel(transform, provider, light,
+                    HandFade.color(0xFF000000 | (material.color() & 0xFFFFFF), fade),
+                    material.texture(), overlay, visibility);
+        }
+    }
+
+    /** Emissive, full-bright pass (glowing eyes), the same render type vanilla uses for spider eyes. */
+    private void drawGlow(PoseStack transform, MultiBufferSource provider, ResourceLocation texture, int color) {
+        com.mojang.blaze3d.vertex.VertexConsumer buffer = provider.getBuffer(RenderType.eyes(texture));
+        model.renderToBuffer(transform, buffer, 0xF000F0, OverlayTexture.NO_OVERLAY, 0xFF000000 | (color & 0xFFFFFF));
+    }
+//?} else {
+/*public class SkinOverlayLayer<T extends LivingEntity, M extends HumanoidModel<T>> extends VillagerLayer<T, M> {
+    // A second instance sits after MCA's FaceLayer for overlays declared "layer":"over_face".
     private final boolean overFace;
 
     public SkinOverlayLayer(RenderLayerParent<T, M> renderer, M model) {
@@ -71,37 +143,28 @@ public class SkinOverlayLayer<T extends LivingEntity, M extends HumanoidModel<T>
         }
     }
 
-    /** Emissive, full-bright pass (glowing eyes), the same render type vanilla uses for spider eyes. */
+    // Emissive, full-bright pass (glowing eyes), the same render type vanilla uses for spider eyes.
     private void drawGlow(PoseStack transform, MultiBufferSource provider, ResourceLocation texture, int color) {
         com.mojang.blaze3d.vertex.VertexConsumer buffer = provider.getBuffer(RenderType.eyes(texture));
-        int fullBright = 0xF000F0;
-        //? if neoforge {
-        model.renderToBuffer(transform, buffer, fullBright, OverlayTexture.NO_OVERLAY, 0xFF000000 | (color & 0xFFFFFF));
-        //?} else {
-        /*float r = ((color >> 16) & 0xFF) / 255f;
+        float r = ((color >> 16) & 0xFF) / 255f;
         float g = ((color >> 8) & 0xFF) / 255f;
         float b = (color & 0xFF) / 255f;
-        model.renderToBuffer(transform, buffer, fullBright, OverlayTexture.NO_OVERLAY, r, g, b, 1f);
-        *///?}
+        model.renderToBuffer(transform, buffer, 0xF000F0, OverlayTexture.NO_OVERLAY, r, g, b, 1f);
     }
 
-    // Drawn by hand (the shipped MCA jars have no renderModel helper); only the
-    // renderToBuffer colour signature differs by branch (int vs float components).
+    // Drawn by hand (the shipped MCA jars have no renderModel helper).
     private void draw(PoseStack transform, MultiBufferSource provider, int light, int overlayCoords,
                       ResourceLocation texture, int color, boolean visible, boolean glowing) {
         net.minecraft.client.renderer.RenderType layer =
                 getRenderLayer(texture, visible, isTranslucent(), glowing);
         if (layer == null) return;
         com.mojang.blaze3d.vertex.VertexConsumer buffer = provider.getBuffer(layer);
-        //? if neoforge {
-        model.renderToBuffer(transform, buffer, light, overlayCoords, color);
-        //?} else {
-        /*float r = ((color >> 16) & 0xFF) / 255f;
+        float r = ((color >> 16) & 0xFF) / 255f;
         float g = ((color >> 8) & 0xFF) / 255f;
         float b = (color & 0xFF) / 255f;
         model.renderToBuffer(transform, buffer, light, overlayCoords, r, g, b, ((color >>> 24) & 0xFF) / 255f);
-        *///?}
     }
+*///?}
 
     /** The gene ids the entity could paint from: its expressed set, else its origin's grant list. */
     private static Set<String> overlayGenes(LivingEntity entity) {

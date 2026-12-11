@@ -1,7 +1,13 @@
 package com.aetherianartificer.townstead.mixin.client;
 
 import com.aetherianartificer.townstead.client.skin.SeniorHairDesat;
-import net.conczin.mca.client.render.layer.HairLayer;
+//? if neoforge {
+import net.conczin.mca.client.resources.VillagerAppearance;
+import net.conczin.mca.entity.VillagerLike;
+import net.minecraft.world.entity.Entity;
+//?} else {
+/*import net.conczin.mca.client.render.layer.HairLayer;
+*///?}
 import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,16 +23,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@link com.aetherianartificer.townstead.client.species.RigHairColor} — the
  * one place both versions resolve hair — so hair-tinted attachments can match.
  *
- * <p>The return type of MCA's {@code HairLayer.getColor} differs by version:
- * {@code int} ARGB on 1.21.1, {@code float[]} on 1.20.1. {@code remap=false}
- * because the method lives on MCA, not vanilla.</p>
+ * <p>MCA resolves hair colour in {@code VillagerAppearance.hairColor} (int ARGB) on
+ * 1.21.1 and in {@code HairLayer.getColor} ({@code float[]}) on 1.20.1.</p>
  */
-@Mixin(HairLayer.class)
-public abstract class HairLayerSeniorMixin<T extends LivingEntity, M extends HumanoidModel<T>> {
+//? if neoforge {
+@Mixin(value = VillagerAppearance.class, remap = false)
+public abstract class HairLayerSeniorMixin {
 
-    //? if neoforge {
-    @Inject(method = "getColor", remap = false, at = @At("RETURN"), cancellable = true, expect = 1)
-    private void townstead$desaturateHair(T entity, float partialTick, CallbackInfoReturnable<Integer> cir) {
+    @Inject(method = "hairColor", at = @At("RETURN"), cancellable = true, expect = 1)
+    private static void townstead$desaturateHair(VillagerLike<?> appearance, Entity entity, float partialTick,
+                                                 CallbackInfoReturnable<Integer> cir) {
+        if (entity == null) return;
         int argb = cir.getReturnValue();
         if (entity instanceof VillagerEntityMCA villager) {
             float factor = SeniorHairDesat.lerpFactor(villager);
@@ -37,8 +44,12 @@ public abstract class HairLayerSeniorMixin<T extends LivingEntity, M extends Hum
         }
         com.aetherianartificer.townstead.client.species.RigHairColor.put(entity.getId(), argb & 0xFFFFFF);
     }
-    //?} else {
-    /*@Inject(method = "getColor", remap = false, at = @At("RETURN"), cancellable = true, expect = 1)
+}
+//?} else {
+/*@Mixin(HairLayer.class)
+public abstract class HairLayerSeniorMixin<T extends LivingEntity, M extends HumanoidModel<T>> {
+
+    @Inject(method = "getColor", remap = false, at = @At("RETURN"), cancellable = true, expect = 1)
     private void townstead$desaturateHair(T entity, float partialTick, CallbackInfoReturnable<float[]> cir) {
         float[] color = cir.getReturnValue();
         if (entity instanceof VillagerEntityMCA villager) {
@@ -55,5 +66,5 @@ public abstract class HairLayerSeniorMixin<T extends LivingEntity, M extends Hum
             com.aetherianartificer.townstead.client.species.RigHairColor.put(entity.getId(), rgb);
         }
     }
-    *///?}
 }
+*///?}

@@ -3,7 +3,12 @@ package com.aetherianartificer.townstead.mixin.client;
 import com.aetherianartificer.townstead.client.animation.BendStateRegistry;
 import com.aetherianartificer.townstead.client.animation.emote.loader.EmoteReflection;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.conczin.mca.client.model.VillagerEntityModelMCA;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerOverlayModel;
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.conczin.mca.client.render.layer.VillagerLayer;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -33,12 +38,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(VillagerLayer.class)
 public abstract class VillagerLayerBendMixin<T extends LivingEntity, M extends HumanoidModel<T>> {
 
-    @Shadow(remap = false) @Final public M model;
+    //? if neoforge {
+    @Shadow(remap = false) @Final public VillagerOverlayModel<T> model;
+    //?} else {
+    /*@Shadow(remap = false) @Final public M model;
+    *///?}
 
     //? if neoforge {
     @Inject(method = "render", remap = false, at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/model/HumanoidModel;copyPropertiesTo(Lnet/minecraft/client/model/HumanoidModel;)V",
+            target = "Lnet/conczin/mca/client/model/VillagerOverlayModel;copyFrom(Lnet/minecraft/client/model/PlayerModel;)V",
             shift = At.Shift.AFTER
     ))
     //?} else {
@@ -64,7 +73,18 @@ public abstract class VillagerLayerBendMixin<T extends LivingEntity, M extends H
         // Without bendylib on the classpath, EmoteReflection.applyBend no-ops
         // — there's no real bend to re-apply, so skip the work.
         if (!EmoteReflection.isBendylibAvailable()) return;
-        if (model instanceof VillagerEntityModelMCA<?> mcaModel) {
+        //? if neoforge {
+        PlayerModel<T> layerModel = model;
+        applyStoredBend(entity, "left_arm", layerModel.leftSleeve);
+        applyStoredBend(entity, "right_arm", layerModel.rightSleeve);
+        applyStoredBend(entity, "left_leg", layerModel.leftPants);
+        applyStoredBend(entity, "right_leg", layerModel.rightPants);
+        applyStoredBend(entity, "left_arm", layerModel.leftArm);
+        applyStoredBend(entity, "right_arm", layerModel.rightArm);
+        applyStoredBend(entity, "left_leg", layerModel.leftLeg);
+        applyStoredBend(entity, "right_leg", layerModel.rightLeg);
+        //?} else {
+        /*if (model instanceof VillagerEntityModelMCA<?> mcaModel) {
             applyStoredBend(entity, "left_arm", mcaModel.leftArmwear);
             applyStoredBend(entity, "right_arm", mcaModel.rightArmwear);
             applyStoredBend(entity, "left_leg", mcaModel.leftLegwear);
@@ -87,6 +107,7 @@ public abstract class VillagerLayerBendMixin<T extends LivingEntity, M extends H
             applyStoredBend(entity, "left_leg", playerModel.leftLeg);
             applyStoredBend(entity, "right_leg", playerModel.rightLeg);
         }
+        *///?}
     }
 
     @Unique

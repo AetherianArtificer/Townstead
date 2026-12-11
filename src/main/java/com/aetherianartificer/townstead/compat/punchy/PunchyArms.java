@@ -86,7 +86,7 @@ public final class PunchyArms {
     private static boolean changesArm(Object entity, boolean left) {
         if (!(entity instanceof AbstractClientPlayer self)) return false;
         return RigModels.isAlternate(RigModels.rigBaseFor(self))
-                || MCAClient.renderArms(self.getUUID(), left ? "left_arm" : "right_arm")
+                || com.aetherianartificer.townstead.compat.mca.McaClientCompat.drawsArm(self, left ? "left_arm" : "right_arm")
                 || HandFade.alpha(self) < 1f
                 || SkinOverlayLayer.paints(self);
     }

@@ -39,8 +39,9 @@ public final class MessClientLink {
         // its own skeleton.
         com.aetherianartificer.bitofamess.trace.ArmBends.setBender((body, model) ->
                 com.aetherianartificer.townstead.client.animation.emote.loader.EmoteReflection.isBendylibAvailable()
-                        && (model instanceof net.conczin.mca.client.model.VillagerEntityBaseModelMCA<?>
-                        || model instanceof net.conczin.mca.client.model.PlayerEntityExtendedModel<?>)
+                        && model instanceof net.minecraft.client.model.HumanoidModel<?> humanoid
+                        && (com.aetherianartificer.townstead.compat.mca.McaClientCompat.isVillagerModel(humanoid)
+                        || com.aetherianartificer.townstead.compat.mca.McaClientCompat.isGeneticsPlayerModel(humanoid, body))
                         && !RigModels.isAlternate(RigModels.rigBaseFor(body)));
         com.aetherianartificer.townstead.client.animation.WashingArmsSourceAdapter.bends = com.aetherianartificer.bitofamess.trace.ArmBends::of;
     }

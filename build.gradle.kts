@@ -209,6 +209,7 @@ val verifyMcaDependency by tasks.registering {
     description = "Verifies that Townstead is compiling against the supported MCA snapshot version."
     inputs.file(mcaJar)
     inputs.property("mcaDevelopmentVersion", mcaDevelopmentVersion)
+    inputs.property("mcaVersion", mcaVersion)
 
     doLast {
         check(mcaJar.isFile) {
@@ -224,8 +225,8 @@ val verifyMcaDependency by tasks.registering {
             .find(metadata)?.groupValues?.get(1)
             ?: error("Pinned MCA jar does not declare a mod version")
         val expectedVersion = mcaDevelopmentVersion
-        check(declaredVersion == expectedVersion) {
-            "Pinned MCA jar declares $declaredVersion; expected $expectedVersion"
+        check(declaredVersion == expectedVersion || declaredVersion == mcaVersion) {
+            "Pinned MCA jar declares $declaredVersion; expected $expectedVersion or $mcaVersion"
         }
     }
 }

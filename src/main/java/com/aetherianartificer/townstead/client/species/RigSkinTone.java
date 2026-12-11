@@ -5,7 +5,6 @@ import com.aetherianartificer.townstead.client.root.RootClientStore;
 import com.aetherianartificer.townstead.client.skin.SkinBlend;
 import com.aetherianartificer.townstead.client.skin.SkinTintRegistry;
 import com.aetherianartificer.townstead.root.GeneCatalogEntry;
-import net.conczin.mca.client.model.CommonVillagerModel;
 import net.conczin.mca.client.resources.ColorPalette;
 import net.conczin.mca.entity.VillagerLike;
 import net.conczin.mca.entity.ai.Genetics;
@@ -97,7 +96,7 @@ public final class RigSkinTone {
      * {@code ColorPalette.getColor} returns a packed int on NeoForge and an r/g/b float[] on Forge.
      */
     private static int mcaSkinColor(LivingEntity entity) {
-        VillagerLike<?> villager = CommonVillagerModel.getVillager(entity);
+        VillagerLike<?> villager = com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity);
         Genetics genetics = villager.getGenetics();
         float albinism = villager.getTraits().hasTrait(Traits.ALBINISM) ? 0.1f : 1.0f;
         float melanin = genetics.getGene(Genetics.MELANIN) * albinism;

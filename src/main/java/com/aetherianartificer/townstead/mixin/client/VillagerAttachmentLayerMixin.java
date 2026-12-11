@@ -3,7 +3,11 @@ package com.aetherianartificer.townstead.mixin.client;
 import com.aetherianartificer.townstead.client.attachment.AttachmentRenderLayer;
 import com.aetherianartificer.townstead.client.species.WornItemLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.conczin.mca.client.model.VillagerEntityModelMCA;
+//? if neoforge {
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.conczin.mca.client.render.VillagerLikeEntityMCARenderer;
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -24,13 +28,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(VillagerLikeEntityMCARenderer.class)
 public abstract class VillagerAttachmentLayerMixin<T extends Mob & VillagerLike<T>>
-        extends LivingEntityRenderer<T, VillagerEntityModelMCA<T>> {
+        //? if neoforge {
+        extends LivingEntityRenderer<T, PlayerModel<T>> {
+        //?} else {
+        /*extends LivingEntityRenderer<T, VillagerEntityModelMCA<T>> {
+        *///?}
 
     @Unique
     private boolean townstead$attachmentLayerAdded;
 
     protected VillagerAttachmentLayerMixin(EntityRendererProvider.Context ctx,
-                                           VillagerEntityModelMCA<T> model, float shadowRadius) {
+                                           //? if neoforge {
+                                           PlayerModel<T> model, float shadowRadius) {
+                                           //?} else {
+                                           /*VillagerEntityModelMCA<T> model, float shadowRadius) {
+                                           *///?}
         super(ctx, model, shadowRadius);
     }
 
@@ -55,7 +67,25 @@ public abstract class VillagerAttachmentLayerMixin<T extends Mob & VillagerLike<
      */
     @Unique
     private void townstead$insertSkinOverlayLayer() {
-        VillagerEntityModelMCA<T> overlayModel = new VillagerEntityModelMCA<>(
+        //? if neoforge {
+        // MCA swaps between wide and slim bodies; each shell draws only with its own.
+        var layer = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(this, 0.005f, false, false);
+        var slimLayer = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(this, 0.005f, true, false);
+        var overFace = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(this, 0.015f, false, true);
+        var slimOverFace = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(this, 0.015f, true, true);
+        for (int i = 0; i < this.layers.size(); i++) {
+            if (this.layers.get(i) instanceof net.conczin.mca.client.render.layer.FaceLayer) {
+                this.layers.add(i + 1, slimOverFace);
+                this.layers.add(i + 1, overFace);
+                this.layers.add(i, slimLayer);
+                this.layers.add(i, layer);
+                return;
+            }
+        }
+        this.addLayer(layer);
+        this.addLayer(slimLayer);
+        //?} else {
+        /*VillagerEntityModelMCA<T> overlayModel = new VillagerEntityModelMCA<>(
                 net.minecraft.client.model.geom.builders.LayerDefinition.create(
                         VillagerEntityModelMCA.bodyData(
                                 new net.minecraft.client.model.geom.builders.CubeDeformation(0.005f)),
@@ -80,5 +110,6 @@ public abstract class VillagerAttachmentLayerMixin<T extends Mob & VillagerLike<
         this.addLayer(layer);   // no face layer found: painting over the skin still beats not painting
         com.aetherianartificer.townstead.Townstead.LOGGER.warn(
                 "Skin overlay layer APPENDED (no FaceLayer found among {} layers)", this.layers.size());
+        *///?}
     }
 }

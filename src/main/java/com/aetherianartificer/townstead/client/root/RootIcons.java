@@ -124,7 +124,7 @@ public final class RootIcons {
         villager.setId(-1_900_000_000 - id);         // far from real ids: client stores keyed by id stay clean
         com.aetherianartificer.townstead.compat.mca.McaGeneticsCompat.randomize(villager);
         villager.initializeSkin(false);
-        villager.validateClothes();
+        com.aetherianartificer.townstead.compat.mca.McaClientCompat.validateAppearance(villager);
         Map<String, GeneRange> ranges = new LinkedHashMap<>();
         for (RootCatalogEntry.GeneRangeView r : root.geneRanges()) ranges.put(r.key(), new GeneRange(r.min(), r.max()));
         RootGenes.apply(villager, ranges, random);

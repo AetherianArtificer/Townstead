@@ -1,6 +1,16 @@
 package com.aetherianartificer.townstead.mixin.client;
 
-import com.aetherianartificer.townstead.client.species.HandFade;
+//? if neoforge {
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+
+// MCA now draws first-person hands through vanilla's renderHand with the baked skin, so there is
+// no MCA arm pass to hook; overlays and fade go through the vanilla hand path instead.
+@Mixin(value = PlayerRenderer.class, priority = 1100)
+public abstract class McaPlayerArmLayerOverlayMixin {
+}
+//?} else {
+/*import com.aetherianartificer.townstead.client.species.HandFade;
 import com.aetherianartificer.townstead.client.species.SkinOverlayLayer;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -20,13 +30,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Newer MCA draws the first-person hand on each layer's own visible model, posed from a separate
- * animation arm with different geometry. Fade that hand like the third-person body, and paint skin
- * overlays on the visible skin arm, so they sit on the hand MCA shows instead of floating on the
- * renderer's animation arm. The fade itself is opened by {@link PlayerHandFadeMixin} around the
- * whole hand pass.
- */
+// Newer MCA draws the first-person hand on each layer's own visible model, posed from a separate
+// animation arm with different geometry. Fade that hand like the third-person body, and paint skin
+// overlays on the visible skin arm, so they sit on the hand MCA shows instead of floating on the
+// renderer's animation arm. The fade itself is opened by {@link PlayerHandFadeMixin} around the
+// whole hand pass.
 @Mixin(value = PlayerRenderer.class, priority = 1100)
 public abstract class McaPlayerArmLayerOverlayMixin {
 
@@ -57,3 +65,4 @@ public abstract class McaPlayerArmLayerOverlayMixin {
         SkinOverlayLayer.markFirstPersonArmPainted();
     }
 }
+*///?}

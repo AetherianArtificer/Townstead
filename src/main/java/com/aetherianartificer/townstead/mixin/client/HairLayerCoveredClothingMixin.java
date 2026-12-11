@@ -3,11 +3,14 @@ package com.aetherianartificer.townstead.mixin.client;
 import com.aetherianartificer.townstead.profession.ProfessionClothing;
 import com.aetherianartificer.townstead.profession.def.ClothingChoice;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.conczin.mca.client.model.CommonVillagerModel;
 import net.conczin.mca.client.render.layer.HairLayer;
 import net.conczin.mca.client.render.layer.VillagerLayer;
 import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.client.model.HumanoidModel;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerOverlayModel;
+import net.minecraft.client.model.PlayerModel;
+//?}
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,7 +21,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Applies an outfit's opt-in hair coverage after MCA has copied parent-model visibility. */
 @Mixin(HairLayer.class)
-public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity, M extends HumanoidModel<T>>
+//? if neoforge {
+public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity> extends VillagerLayer<T> {
+
+    protected HairLayerCoveredClothingMixin(RenderLayerParent<T, PlayerModel<T>> parent, VillagerOverlayModel<T> model) {
+        super(parent, model);
+    }
+
+    // MCA 7.8 sets the hair model's visibility in configureModel, just before drawing.
+    @Inject(method = "configureModel", remap = false, at = @At("TAIL"), expect = 1)
+    private void townstead$applyClothingHairCoverage(T entity, CallbackInfo ci) {
+    //?} else {
+    /*public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity, M extends HumanoidModel<T>>
         extends VillagerLayer<T, M> {
 
     protected HairLayerCoveredClothingMixin(RenderLayerParent<T, M> parent, M model) {
@@ -34,13 +48,14 @@ public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity, M ex
                                                       boolean visible,
                                                       boolean glowing,
                                                       CallbackInfo ci) {
+    *///?}
         // The rendered entity carries the hair sync: for a player that's the player, not MCA's stand-in
         // villager (a separate, never-synced entity whose hair read always defaulted to on).
         if (!com.aetherianartificer.townstead.client.root.RootClientStore.usesHair(entity)) {
             this.model.setAllVisible(false);
             return;
         }
-        if (!(CommonVillagerModel.getVillager(entity) instanceof VillagerEntityMCA villager)) return;
+        if (!(com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity) instanceof VillagerEntityMCA villager)) return;
         ClothingChoice.HairPolicy policy = ProfessionClothing.hairPolicy(villager);
         if (policy == ClothingChoice.HairPolicy.HIDDEN) {
             this.model.setAllVisible(false);

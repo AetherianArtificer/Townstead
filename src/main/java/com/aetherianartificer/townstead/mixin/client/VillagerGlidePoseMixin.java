@@ -1,6 +1,10 @@
 package com.aetherianartificer.townstead.mixin.client;
 
-import net.conczin.mca.client.model.VillagerEntityBaseModelMCA;
+//? if neoforge {
+import net.conczin.mca.client.model.VillagerPlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityBaseModelMCA;
+*///?}
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.entity.LivingEntity;
@@ -16,7 +20,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * straight, arms sweep slightly back along the (renderer-pitched) body. Runs at
  * TAIL like the proportions hook; layer models inherit via copyPropertiesTo.
  */
-@Mixin(VillagerEntityBaseModelMCA.class)
+//? if neoforge {
+@Mixin(VillagerPlayerModel.class)
+//?} else {
+/*@Mixin(VillagerEntityBaseModelMCA.class)
+*///?}
 public abstract class VillagerGlidePoseMixin<T extends LivingEntity & VillagerLike<T>> {
 
     //? if neoforge {

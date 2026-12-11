@@ -33,12 +33,16 @@ public abstract class PlayerAttachmentLayerMixin
 
     @Inject(method = "<init>(Lnet/minecraft/client/renderer/entity/EntityRendererProvider$Context;Z)V", at = @At("TAIL"))
     private void townstead$addAttachmentLayer(EntityRendererProvider.Context ctx, boolean slim, CallbackInfo ci) {
+        townstead$slim = slim;
         this.addLayer(new AttachmentRenderLayer<>(this));
         this.addLayer(new WornItemLayer<>(this));
     }
 
     @Unique
     private boolean townstead$overlayInserted;
+
+    @Unique
+    private boolean townstead$slim;
 
     /**
      * Inserts the skin-overlay layer before MCA's FaceLayer on the PLAYER renderer, so
@@ -61,14 +65,17 @@ public abstract class PlayerAttachmentLayerMixin
         townstead$overlayInserted = true;
         for (int i = 0; i < this.layers.size(); i++) {
             if (this.layers.get(i) instanceof net.conczin.mca.client.render.layer.FaceLayer) {
-                var overlayModel = new net.conczin.mca.client.model.PlayerEntityExtendedModel<AbstractClientPlayer>(
+                //? if neoforge {
+                boolean slim = townstead$slim;
+                RenderLayer layer = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(
+                        this, 0.005f, slim, false);
+                RenderLayer overFace = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer<>(
+                        this, 0.015f, slim, true);
+                //?} else {
+                /*var overlayModel = new net.conczin.mca.client.model.PlayerEntityExtendedModel<AbstractClientPlayer>(
                         net.minecraft.client.model.geom.builders.LayerDefinition.create(
                                 net.conczin.mca.client.model.VillagerEntityModelMCA.bodyData(
-                                        //? if neoforge {
-                                        new net.minecraft.client.model.geom.builders.CubeDeformation(0.005f)),
-                                        //?} else {
-                                        /*new net.minecraft.client.model.geom.builders.CubeDeformation(0.001f)),
-                                        *///?}
+                                        new net.minecraft.client.model.geom.builders.CubeDeformation(0.001f)),
                                 64, 64).bakeRoot());
                 RenderLayer layer = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer(
                         this, overlayModel);
@@ -79,6 +86,7 @@ public abstract class PlayerAttachmentLayerMixin
                                 64, 64).bakeRoot());
                 RenderLayer overFace = new com.aetherianartificer.townstead.client.species.SkinOverlayLayer(
                         this, overFaceModel, true);
+                *///?}
                 this.layers.add(i + 1, overFace);
                 this.layers.add(i, layer);
                 // Keep attachments and worn items after MCA's body/clothing/hair layers: our <init> TAIL

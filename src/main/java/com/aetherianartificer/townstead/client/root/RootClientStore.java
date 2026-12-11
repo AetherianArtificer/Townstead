@@ -157,7 +157,7 @@ public final class RootClientStore {
      */
     public static boolean expresses(LivingEntity entity) {
         if (entity instanceof net.minecraft.world.entity.player.Player player) {
-            return net.conczin.mca.MCAClient.useVillagerRenderer(player.getUUID());
+            return com.aetherianartificer.townstead.compat.mca.McaClientCompat.usesVillagerModel(player.getUUID());
         }
         return true;
     }

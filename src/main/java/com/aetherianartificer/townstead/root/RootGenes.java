@@ -31,7 +31,11 @@ public final class RootGenes {
     private static final Genetics.GeneType[] ORDERED = {
             Genetics.SIZE, Genetics.WIDTH, Genetics.BREAST,
             Genetics.MELANIN, Genetics.HEMOGLOBIN, Genetics.EUMELANIN, Genetics.PHEOMELANIN,
-            Genetics.SKIN, Genetics.FACE, Genetics.VOICE, Genetics.VOICE_TONE
+            //? if neoforge {
+            Genetics.SKIN, Genetics.VOICE, Genetics.VOICE_TONE
+            //?} else {
+            /*Genetics.SKIN, Genetics.FACE, Genetics.VOICE, Genetics.VOICE_TONE
+            *///?}
     };
 
     private static final Map<String, Genetics.GeneType> BY_KEY = buildIndex();

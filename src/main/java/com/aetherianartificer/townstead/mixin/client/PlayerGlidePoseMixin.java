@@ -1,6 +1,9 @@
 package com.aetherianartificer.townstead.mixin.client;
 
-import net.conczin.mca.client.model.PlayerEntityExtendedModel;
+import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
+//? if forge {
+/*import net.conczin.mca.client.model.PlayerEntityExtendedModel;
+*///?}
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +21,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 // Apply this base pose before the default-priority animation bridge's TAIL hook,
 // so the selected EMF provider can replace it rather than being overwritten by it.
-@Mixin(value = PlayerEntityExtendedModel.class, priority = 1100)
+//? if neoforge {
+@Mixin(value = PlayerModel.class, priority = 1100)
+//?} else {
+/*@Mixin(value = PlayerEntityExtendedModel.class, priority = 1100)
+*///?}
 public abstract class PlayerGlidePoseMixin<T extends LivingEntity> {
 
     //? if neoforge {
@@ -30,6 +37,7 @@ public abstract class PlayerGlidePoseMixin<T extends LivingEntity> {
             float animationProgress, float headYaw, float headPitch, CallbackInfo ci) {
         if (!entity.isFallFlying()) return;
         PlayerModel<?> model = (PlayerModel<?>) (Object) this;
+        if (!McaClientCompat.isGeneticsPlayerModel(model, entity)) return;
         model.leftLeg.xRot = 0f;
         model.rightLeg.xRot = 0f;
         model.leftLeg.yRot = 0f;

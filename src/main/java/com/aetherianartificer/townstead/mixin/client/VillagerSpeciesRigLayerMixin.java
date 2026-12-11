@@ -3,7 +3,11 @@ package com.aetherianartificer.townstead.mixin.client;
 import com.aetherianartificer.townstead.client.species.RigModels;
 import com.aetherianartificer.townstead.client.species.SpeciesRigLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.conczin.mca.client.model.VillagerEntityModelMCA;
+//? if neoforge {
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.conczin.mca.client.render.VillagerLikeEntityMCARenderer;
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -22,13 +26,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(VillagerLikeEntityMCARenderer.class)
 public abstract class VillagerSpeciesRigLayerMixin<T extends Mob & VillagerLike<T>>
-        extends LivingEntityRenderer<T, VillagerEntityModelMCA<T>> {
+        //? if neoforge {
+        extends LivingEntityRenderer<T, PlayerModel<T>> {
+        //?} else {
+        /*extends LivingEntityRenderer<T, VillagerEntityModelMCA<T>> {
+        *///?}
 
     @Unique
     private boolean townstead$rigLayerAdded;
 
     protected VillagerSpeciesRigLayerMixin(EntityRendererProvider.Context ctx,
-                                           VillagerEntityModelMCA<T> model, float shadowRadius) {
+                                           //? if neoforge {
+                                           PlayerModel<T> model, float shadowRadius) {
+                                           //?} else {
+                                           /*VillagerEntityModelMCA<T> model, float shadowRadius) {
+                                           *///?}
         super(ctx, model, shadowRadius);
     }
 

@@ -9,8 +9,12 @@ import com.aetherianartificer.townstead.client.animation.emote.loader.EmoteRefle
 import com.aetherianartificer.townstead.client.animation.emote.loader.EmotecraftEventBridge;
 import com.aetherianartificer.townstead.mixin.accessor.VillagerEditorScreenAccessor;
 import net.conczin.mca.client.gui.VillagerEditorScreen;
-import net.conczin.mca.client.model.PlayerEntityExtendedModel;
+//? if neoforge {
+import net.minecraft.client.model.PlayerModel;
+//?} else {
+/*import net.conczin.mca.client.model.PlayerEntityExtendedModel;
 import net.conczin.mca.client.model.VillagerEntityModelMCA;
+*///?}
 import net.conczin.mca.entity.VillagerLike;
 import net.conczin.mca.entity.ai.relationship.AgeState;
 import net.minecraft.client.Minecraft;
@@ -407,10 +411,16 @@ public final class McaAnimationBridge {
         }
     }
 
+    // MCA 7.8 draws the chest as a body-local child of a separate morphology model, so it follows
+    // the torso on its own; only the older MCA models carry a breasts part to re-attach.
     private static ModelPart breastsPart(HumanoidModel<?> model) {
-        if (model instanceof VillagerEntityModelMCA<?> villagerModel) return villagerModel.breasts;
+        //? if neoforge {
+        return null;
+        //?} else {
+        /*if (model instanceof VillagerEntityModelMCA<?> villagerModel) return villagerModel.breasts;
         if (model instanceof PlayerEntityExtendedModel<?> playerModel) return playerModel.breasts;
         return null;
+        *///?}
     }
 
     private static void syncMcaDependentParts(
@@ -421,7 +431,16 @@ public final class McaAnimationBridge {
             float localOffsetZ
     ) {
         model.hat.copyFrom(model.head);
-        if (model instanceof VillagerEntityModelMCA<?> villagerModel) {
+        //? if neoforge {
+        if (model instanceof PlayerModel<?> playerModel) {
+            playerModel.leftPants.copyFrom(playerModel.leftLeg);
+            playerModel.rightPants.copyFrom(playerModel.rightLeg);
+            playerModel.leftSleeve.copyFrom(playerModel.leftArm);
+            playerModel.rightSleeve.copyFrom(playerModel.rightArm);
+            playerModel.jacket.copyFrom(playerModel.body);
+        }
+        //?} else {
+        /*if (model instanceof VillagerEntityModelMCA<?> villagerModel) {
             villagerModel.leftLegwear.copyFrom(villagerModel.leftLeg);
             villagerModel.rightLegwear.copyFrom(villagerModel.rightLeg);
             villagerModel.leftArmwear.copyFrom(villagerModel.leftArm);
@@ -438,6 +457,7 @@ public final class McaAnimationBridge {
             syncBreasts(breasts, model.body, localOffsetX, localOffsetY, localOffsetZ);
             playerModel.breastsWear.copyFrom(playerModel.breasts);
         }
+        *///?}
     }
 
     // New MCA (7.7.23+) keeps the breast transform body-local (applyVillagerDimensions sets it each

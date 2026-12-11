@@ -1,6 +1,16 @@
 package com.aetherianartificer.townstead.mixin.client;
 
-import com.aetherianartificer.townstead.client.species.HandFade;
+//? if neoforge {
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+
+// MCA now draws first-person hands through vanilla's renderHand with the baked skin, so there is
+// no MCA arm pass to hook; overlays and fade go through the vanilla hand path instead.
+@Mixin(value = PlayerRenderer.class, priority = 900)
+public abstract class McaPlayerArmOverlayMixin {
+}
+//?} else {
+/*import com.aetherianartificer.townstead.client.species.HandFade;
 import com.aetherianartificer.townstead.client.species.SkinOverlayLayer;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -19,13 +29,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * MCA 7.6 renders and then cancels first-person hands inside a private method merged into
- * PlayerRenderer. Hook that exact pass so Townstead receives MCA's already-posed skin arm, and fade
- * the hand like the third-person body.
- *
- * <p>1.20.1 Forge SRG: {@code m_110458_} the cutout render type, {@code m_104306_} the coloured part render.</p>
- */
+// MCA 7.6 renders and then cancels first-person hands inside a private method merged into
+// PlayerRenderer. Hook that exact pass so Townstead receives MCA's already-posed skin arm, and fade
+// the hand like the third-person body.
+//
+// 1.20.1 Forge SRG: {@code m_110458_} the cutout render type, {@code m_104306_} the coloured part render.
 @Mixin(value = PlayerRenderer.class, priority = 900)
 public abstract class McaPlayerArmOverlayMixin {
 
@@ -65,3 +73,4 @@ public abstract class McaPlayerArmOverlayMixin {
         }
     }
 }
+*///?}

@@ -80,7 +80,7 @@ public final class RigOutfitState {
     }
 
     private static String clothesOf(LivingEntity entity) {
-        var villager = net.conczin.mca.client.model.CommonVillagerModel.getVillager(entity);
+        var villager = com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity);
         String clothes = villager == null ? null : villager.getClothes();
         return clothes == null ? "" : clothes;
     }

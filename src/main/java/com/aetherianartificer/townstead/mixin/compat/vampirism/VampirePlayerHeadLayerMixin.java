@@ -28,6 +28,6 @@ public abstract class VampirePlayerHeadLayerMixin {
                                      float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
                                      float netHeadYaw, float headPitch, CallbackInfo ci) {
         if (RigModels.isGeneric(RigModels.rigBaseFor(player))
-                || net.conczin.mca.MCAClient.useVillagerRenderer(player.getUUID())) ci.cancel();
+                || com.aetherianartificer.townstead.compat.mca.McaClientCompat.usesVillagerModel(player.getUUID())) ci.cancel();
     }
 }

@@ -68,6 +68,17 @@ public final class InvisFade {
      * ease toward it. First sight seeds at the target so entities entering render
      * distance never fade in from nothing.
      */
+    // The fade of the base-model body draw in progress; -1 when that draw is left alone.
+    private static final ThreadLocal<Float> BODY_PASS = ThreadLocal.withInitial(() -> -1f);
+
+    public static void beginBodyPass(float fade) {
+        BODY_PASS.set(fade);
+    }
+
+    public static float bodyPass() {
+        return BODY_PASS.get();
+    }
+
     public static float alpha(LivingEntity entity, float partialTick) {
         boolean invisible = entity.isInvisible();
         long now = entity.level().getGameTime();

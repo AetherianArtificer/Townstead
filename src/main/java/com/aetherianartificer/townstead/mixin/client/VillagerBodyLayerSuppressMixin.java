@@ -14,9 +14,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Suppresses MCA's villager body layers (skin/face/clothing/hair, all {@link VillagerLayer}) for a
  * villager with a supported alternate species rig, so only {@link SpeciesRigLayer} draws its body.
  * The villager body is rendered by these layers (the base model is null-rendered), so cancelling
- * them blanks the villager and the rig model stands in.
+ * them blanks the villager and the rig model stands in. On 1.21.1 the skin is drawn by the
+ * renderer's own model (see VillagerRendererBodyMixin) and breasts by MCA's morphology layer, which
+ * is cancelled here too.
  */
-@Mixin(VillagerLayer.class)
+//? if neoforge {
+@Mixin({VillagerLayer.class, net.conczin.mca.client.render.layer.MorphologyLayer.class})
+//?} else {
+/*@Mixin(VillagerLayer.class)
+*///?}
 public abstract class VillagerBodyLayerSuppressMixin {
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true, remap = false, expect = 1)

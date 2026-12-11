@@ -6,7 +6,6 @@ import com.aetherianartificer.townstead.root.RootCatalogEntry;
 import com.aetherianartificer.townstead.root.RootLook;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.conczin.mca.client.model.CommonVillagerModel;
 import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -115,7 +114,7 @@ public final class RigSkins {
                 .append(" rigBase[entity]=").append(RigModels.rigBaseFor(entity))
                 .append(" alternate=").append(RigModels.isAlternate(RigModels.rigBaseFor(entity)))
                 .append(" generic=").append(RigModels.isGeneric(RigModels.rigBaseFor(entity)));
-        VillagerLike<?> villager = CommonVillagerModel.getVillager(entity);
+        VillagerLike<?> villager = com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity);
         String clothes = villager == null ? null : villager.getClothes();
         out.append(" villagerLike=").append(villager == null ? "none" : villager.getClass().getSimpleName())
                 .append(" clothes=").append(clothes)
@@ -138,7 +137,7 @@ public final class RigSkins {
         // Skins fit the species body; a life-stage rig (an egg) is a different body.
         RootCatalogEntry origin = RootCatalogClient.origin(rootId);
         if (origin == null || !RigModels.rigBaseFor(entity).equals(origin.rigBase())) return null;
-        VillagerLike<?> villager = CommonVillagerModel.getVillager(entity);
+        VillagerLike<?> villager = com.aetherianartificer.townstead.compat.mca.McaClientCompat.villager(entity);
         if (villager == null) return null;
         String clothes = villager.getClothes();
         if (!look.fits(clothes)) return null;
