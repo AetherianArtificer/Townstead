@@ -40,6 +40,6 @@ public final class EntityTypeConditionType implements ConditionType {
         }
         ResourceLocation id = DataPackLang.parseId(GsonHelper.getAsString(json, "entity_type", ""));
         if (id == null) return null;
-        return ctx -> ctx.entity().getType() == BuiltInRegistries.ENTITY_TYPE.get(id);
+        return ctx -> BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(type -> ctx.entity().getType() == type).orElse(false);
     }
 }

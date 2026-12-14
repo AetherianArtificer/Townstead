@@ -3,6 +3,7 @@ package com.aetherianartificer.townstead.mixin;
 import com.aetherianartificer.townstead.client.catalog.CatalogDataLoader;
 import com.aetherianartificer.townstead.compat.mca.BuildingCandidatePolicy;
 import com.aetherianartificer.townstead.compat.mca.RoomFormPolicy;
+import com.aetherianartificer.townstead.recognition.BuildingEnclosurePolicies;
 import net.conczin.mca.resources.data.BuildingType;
 import net.conczin.mca.server.world.data.Building;
 import net.minecraft.core.BlockPos;
@@ -51,7 +52,7 @@ public abstract class BuildingMatchingMixin {
     @Inject(method = "getMatchingTypes", at = @At("RETURN"), cancellable = true,
             remap = false, require = 0)
     private void townstead$roomFormOnly(CallbackInfoReturnable<List<BuildingType>> cir) {
-        if (!((Building) (Object) this).isStrictScan()) return;
+        if (townstead$isOpenAirRecord()) return;
         List<BuildingType> filtered = RoomFormPolicy.filter(cir.getReturnValue());
         if (filtered != cir.getReturnValue()) cir.setReturnValue(filtered);
     }
@@ -59,9 +60,18 @@ public abstract class BuildingMatchingMixin {
     @Inject(method = "getVisibleMatchingTypes", at = @At("RETURN"), cancellable = true,
             remap = false, require = 0)
     private void townstead$visibleRoomFormOnly(CallbackInfoReturnable<List<BuildingType>> cir) {
-        if (!((Building) (Object) this).isStrictScan()) return;
+        if (townstead$isOpenAirRecord()) return;
         List<BuildingType> filtered = RoomFormPolicy.filter(cir.getReturnValue());
         if (filtered != cir.getReturnValue()) cir.setReturnValue(filtered);
+    }
+
+    /**
+     * Townstead's open-air sites are stored as non-strict records of a type that allows open air.
+     * Every other scan is a room, strict or not: some MCA builds scan Add Building non-strictly.
+     */
+    private boolean townstead$isOpenAirRecord() {
+        Building self = (Building) (Object) this;
+        return !self.isStrictScan() && BuildingEnclosurePolicies.allowsOpenAir(self.getType());
     }
 
     /** MCA's room scanner matches the blocks it found before any record exists. */
@@ -79,6 +89,19 @@ public abstract class BuildingMatchingMixin {
                                                               CallbackInfoReturnable<List<BuildingType>> cir) {
         List<BuildingType> filtered = RoomFormPolicy.filter(cir.getReturnValue());
         if (filtered != cir.getReturnValue()) cir.setReturnValue(filtered);
+    }
+
+    /**
+     * A rescan takes MCA's first match, and tiers of one family can share a priority, so the name
+     * order would pick the lower tier. Keep the highest tier the room satisfies, as Add does.
+     */
+    @Inject(method = "determineType", at = @At("RETURN"), remap = false, require = 0)
+    private void townstead$highestTierOnRescan(CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValueZ()) return;
+        Building self = (Building) (Object) this;
+        String best = BuildingCandidatePolicy.highestMatchingTierInFamily(self.getType(),
+                self.getMatchingTypes().stream().map(BuildingType::name).toList());
+        if (best != null && !best.equals(self.getType())) self.setType(best);
     }
 
     /**

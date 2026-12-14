@@ -224,6 +224,10 @@ Have you got a minute? There's something I keep thinking about.
 = done
 ~ daily()
 ~ done_pot = true
+{not check("hunger_on"):
+    Forget what I said about food. Nobody here goes hungry these days. I'll stop peeking in chests. Mostly.
+    -> DONE
+}
 ~ trust(5)
 Nobody here's going hungry now. Nobody!
 {worry() == "pot": That's the one thing I always look for first. And it's here. I'm going to go and stand near a pot and feel good about it.}
@@ -236,6 +240,10 @@ Nobody here's going hungry now. Nobody!
 = skipped
 ~ daily()
 ~ done_pot = true
+{not check("hunger_on"):
+    Actually, never mind the food. Nobody here goes hungry these days. One less thing to fuss about.
+    -> DONE
+}
 ~ trust(5)
 Oh! Everyone's already eating well. You were ahead of me. Good. I'll find something else to fuss about.
 -> DONE

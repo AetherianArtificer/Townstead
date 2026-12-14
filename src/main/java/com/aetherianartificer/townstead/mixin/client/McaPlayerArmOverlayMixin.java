@@ -43,6 +43,7 @@ public abstract class McaPlayerArmOverlayMixin {
                                      ModelPart sleeve, VillagerLayer<?, ?> layer,
                                      CallbackInfo ci) {
         HandFade.begin(player);
+        com.aetherianartificer.townstead.client.species.FirstPersonArmPose.drawingHand(true);
     }
 
     @WrapOperation(method = "mca$renderCustomArm", remap = false, expect = 1,
@@ -68,6 +69,7 @@ public abstract class McaPlayerArmOverlayMixin {
                                              ModelPart sleeve, VillagerLayer<?, ?> layer,
                                              CallbackInfo ci) {
         HandFade.end();
+        com.aetherianartificer.townstead.client.species.FirstPersonArmPose.drawingHand(false);
         if (layer instanceof SkinLayer<?, ?>) {
             SkinOverlayLayer.renderFirstPersonPart(pose, buffers, light, player, arm);
         }

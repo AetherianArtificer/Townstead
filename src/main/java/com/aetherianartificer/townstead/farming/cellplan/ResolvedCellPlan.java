@@ -168,7 +168,8 @@ public final class ResolvedCellPlan implements CellPlanView {
         for (int dy = -Y_SCAN_RANGE; dy <= Y_SCAN_RANGE; dy++) {
             BlockPos candidate = new BlockPos(wx, baseY + dy, wz);
             BlockState state = level.getBlockState(candidate);
-            if (!isNaturalGround(state)) continue;
+            if (!isNaturalGround(state)
+                    && !com.aetherianartificer.townstead.farming.Farmland.canTill(level, candidate, state)) continue;
             int dist = Math.abs(dy);
             if (dist < bestGroundDist) { bestGroundDist = dist; bestGround = candidate; }
         }

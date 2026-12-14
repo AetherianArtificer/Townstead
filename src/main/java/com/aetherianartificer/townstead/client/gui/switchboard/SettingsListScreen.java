@@ -188,7 +188,8 @@ final class SettingsListScreen extends MenuBackgroundScreen {
         });
         boolean locked = !client && model.isLocked(entry.key());
         if (locked) controls.forEach(SettingsListScreen::lock);
-        return new SettingList.Setting(this, label, SettingLabels.tooltip(entry, locked), controls, locked);
+        return new SettingList.Setting(this, label, () -> SettingLabels.tooltip(entry, locked,
+                client ? model.deviceValue(entry) : model.value(entry.key())), controls, locked);
     }
 
     private void fillRoots(String needle) {

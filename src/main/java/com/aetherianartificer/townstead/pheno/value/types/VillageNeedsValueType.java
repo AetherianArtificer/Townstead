@@ -32,7 +32,9 @@ public final class VillageNeedsValueType implements ValueType {
 
     @Override
     public Value parse(JsonObject json) {
-        String need = json.has("need") ? json.get("need").getAsString().toLowerCase(java.util.Locale.ROOT) : null;
+        String raw = json.has("need") ? json.get("need").getAsString().toLowerCase(java.util.Locale.ROOT) : null;
+        // Need ids are namespaced; a bare name means Townstead's own need.
+        String need = raw == null || raw.contains(":") ? raw : "townstead:" + raw;
         boolean outOfCrisis = need != null && json.has("measure")
                 && "out_of_crisis".equals(json.get("measure").getAsString());
         return ctx -> {

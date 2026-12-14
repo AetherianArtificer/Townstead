@@ -187,19 +187,10 @@ public abstract class ReportBuildingMessageMixin {
                 .findNearestVillage(player)
                 .ifPresent(v -> {
                     if ("FULL_SCAN".equals(actName)) {
-                        OptionalBuildingRecognition.RefreshResult refreshed =
-                                OptionalBuildingRecognition.reconcileVillage(level, v);
-                        int decorations = com.aetherianartificer.townstead.decoration.DecorationRecognizer
-                                .reconcileVillage(level, v);
-                        TOWNSTEAD$LOG.info("Village refresh imported {} open-air buildings, refreshed {}, and imported {} decorations",
-                                refreshed.created(), refreshed.refreshed(), decorations);
-                        var catalog = com.aetherianartificer.townstead.client.catalog.CatalogSyncS2CPayload
-                                .snapshot(level, v);
-                        //? if neoforge {
-                        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, catalog);
-                        //?} else if forge {
-                        /*com.aetherianartificer.townstead.TownsteadNetwork.sendToPlayer(player, catalog);
-                        *///?}
+                        // The village-wide search runs off the server thread; it reconciles and
+                        // pushes the village to the player when it is done.
+                        com.aetherianartificer.townstead.compat.mca.VillageRefresh.start(level, v, player);
+                        return;
                     }
                     com.aetherianartificer.townstead.compat.mca.BuildingReportReconciler.reconcile(
                             level, player, v, TOWNSTEAD$LOG);

@@ -125,6 +125,8 @@ public final class PersonaService {
         // a villager with no job site to jobless, which would start a hire-and-fire loop.
         if (keepsJob && villager.getVillagerXp() < 1) villager.setVillagerXp(1);
         if (!level.addFreshEntity(villager)) return null;
+        // The brain was built before the job was set: rebuilt, it keeps the job site it claims.
+        if (keepsJob) villager.refreshBrain(level);
         if (persona.root() != null) RootAssignment.assign(villager, persona.root());
         McaResidency.joinVillage(villager);
         if (persona.schedule() != null) schedule(level.getServer(), villager, persona.schedule());

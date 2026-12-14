@@ -73,7 +73,9 @@ public final class BlockConditions {
                 if (id == null) return null;
                 // Resolution belongs to evaluation, when Minecraft's registries are guaranteed to
                 // be bootstrapped. Datapack parsing itself remains a data-only operation.
-                return (level, pos) -> level.getBlockState(pos).is(BuiltInRegistries.BLOCK.get(id));
+                // A block no loaded mod adds matches nothing; the registry would answer air.
+                return (level, pos) -> BuiltInRegistries.BLOCK.getOptional(id)
+                        .map(block -> level.getBlockState(pos).is(block)).orElse(false);
             }
             case "in_tag": {
                 ResourceLocation id = DataPackLang.parseId(GsonHelper.getAsString(json, "tag", ""));

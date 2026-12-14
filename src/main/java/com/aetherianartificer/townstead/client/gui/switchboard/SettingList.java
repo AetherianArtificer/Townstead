@@ -179,7 +179,7 @@ public class SettingList extends ContainerObjectSelectionList<SettingList.Row> {
         private static final int GAP = 4;
         private final net.minecraft.client.gui.screens.Screen screen;
         private final Component label;
-        @Nullable private final Component tooltip;
+        private final java.util.function.Supplier<@Nullable Component> tooltip;
         private final List<AbstractWidget> controls;
         private final boolean dimmed;
 
@@ -189,6 +189,13 @@ public class SettingList extends ContainerObjectSelectionList<SettingList.Row> {
         }
 
         public Setting(net.minecraft.client.gui.screens.Screen screen, Component label, @Nullable Component tooltip,
+                       List<AbstractWidget> controls, boolean dimmed) {
+            this(screen, label, () -> tooltip, controls, dimmed);
+        }
+
+        /** A tooltip read each time it shows, for one that follows the setting's value. */
+        public Setting(net.minecraft.client.gui.screens.Screen screen, Component label,
+                       java.util.function.Supplier<@Nullable Component> tooltip,
                        List<AbstractWidget> controls, boolean dimmed) {
             this.screen = screen;
             this.label = label;
@@ -219,9 +226,8 @@ public class SettingList extends ContainerObjectSelectionList<SettingList.Row> {
                 g.drawString(font, lines.get(0), left, top + 1, color, false);
                 g.drawString(font, lines.get(1), left, top + 11, color, false);
             }
-            if (tooltip != null && hovered && mouseX < x) {
-                screen.setTooltipForNextRenderPass(font.split(tooltip, 220));
-            }
+            Component text = hovered && mouseX < x ? tooltip.get() : null;
+            if (text != null) screen.setTooltipForNextRenderPass(font.split(text, 220));
         }
 
         @Override

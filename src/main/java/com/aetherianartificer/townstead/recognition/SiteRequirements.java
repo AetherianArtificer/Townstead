@@ -85,6 +85,7 @@ public final class SiteRequirements {
      */
     public static final class Scan implements WalkEnclosure.World {
         final ServerLevel level;
+        final WorldSnapshot world;
         private final Long2ByteOpenHashMap kinds = new Long2ByteOpenHashMap();
         private final LongOpenHashSet outside = new LongOpenHashSet();
         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -94,7 +95,13 @@ public final class SiteRequirements {
         @Nullable private java.util.function.Predicate<BlockPos> excluded;
 
         public Scan(ServerLevel level) {
+            this(level, WorldSnapshot.live(level));
+        }
+
+        /** Reads {@code world} instead of the level, so the scan can run off the server thread. */
+        public Scan(ServerLevel level, WorldSnapshot world) {
             this.level = level;
+            this.world = world;
             kinds.defaultReturnValue((byte) -1);
         }
 
@@ -131,10 +138,10 @@ public final class SiteRequirements {
 
         private int classify(int x, int y, int z) {
             cursor.set(x, y, z);
-            if (!level.isLoaded(cursor)) return WalkEnclosure.UNLOADED;
-            BlockState state = level.getBlockState(cursor);
+            if (!world.isLoaded(cursor)) return WalkEnclosure.UNLOADED;
+            BlockState state = world.getBlockState(cursor);
             FluidState fluid = state.getFluidState();
-            VoxelShape shape = state.getCollisionShape(level, cursor);
+            VoxelShape shape = state.getCollisionShape(world, cursor);
             return WalkEnclosure.classify(
                     state.is(BlockTags.FENCES) || state.is(BlockTags.FENCE_GATES) || state.is(BlockTags.WALLS),
                     state.is(BlockTags.DOORS), fluid.is(FluidTags.LAVA), fluid.is(FluidTags.WATER),
@@ -167,9 +174,8 @@ public final class SiteRequirements {
 
         @Override
         public Set<BlockPos> cells(Scan scan, Collection<BlockPos> seeds, int radius) {
-            ServerLevel level = scan.level;
             BlockPos origin = seeds.iterator().next();
-            SiteGeometry.DeckView view = deckView(level, this);
+            SiteGeometry.DeckView view = deckView(scan.world, this);
             Set<Long> cells = SiteGeometry.surface(packed(seeds),
                     (x, y, z) -> SiteGeometry.isDeck(view, x, y, z, maxDrop),
                     SEED_REACH, origin.getX(), origin.getZ(), radius, MAX_CELLS);
@@ -259,12 +265,12 @@ public final class SiteRequirements {
 
         @Override
         public Set<BlockPos> cells(Scan scan, Collection<BlockPos> seeds, int radius) {
-            ServerLevel level = scan.level;
+            WorldSnapshot world = scan.world;
             BlockPos origin = seeds.iterator().next();
             BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
             Set<Long> cells = SiteGeometry.patch(packed(seeds), (x, y, z) -> {
                 cursor.set(x, y, z);
-                return level.isLoaded(cursor) && matches(level.getBlockState(cursor));
+                return world.isLoaded(cursor) && matches(world.getBlockState(cursor));
             }, SEED_REACH, link, origin.getX(), origin.getZ(), radius, MAX_CELLS);
             return unpacked(cells);
         }
@@ -382,7 +388,7 @@ public final class SiteRequirements {
             return new Evaluation(Verdict.UNSATISFIED, Set.of(), null);
         }
         for (BlockPos seed : seeds) {
-            if (!scan.level.isLoaded(seed)) return new Evaluation(Verdict.UNKNOWN, Set.of(), null);
+            if (!scan.world.isLoaded(seed)) return new Evaluation(Verdict.UNKNOWN, Set.of(), null);
         }
         scan.problem = null;
         scan.found = null;
@@ -398,12 +404,12 @@ public final class SiteRequirements {
 
     /** A deck over the requirement's liquid; see {@link SiteGeometry#isDeck}. */
     public static boolean isSurfaceOver(ServerLevel level, BlockPos pos, SurfaceOver requirement) {
-        return SiteGeometry.isDeck(deckView(level, requirement), pos.getX(), pos.getY(), pos.getZ(),
+        return SiteGeometry.isDeck(deckView(WorldSnapshot.live(level), requirement), pos.getX(), pos.getY(), pos.getZ(),
                 requirement.maxDrop());
     }
 
     /** The world as the deck rules read it. */
-    private static SiteGeometry.DeckView deckView(ServerLevel level, SurfaceOver requirement) {
+    private static SiteGeometry.DeckView deckView(WorldSnapshot level, SurfaceOver requirement) {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         return new SiteGeometry.DeckView() {
             private BlockState at(int x, int y, int z) {

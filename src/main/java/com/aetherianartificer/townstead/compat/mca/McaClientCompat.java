@@ -10,7 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 //? if neoforge {
 import net.conczin.mca.client.model.VillagerPlayerModel;
-import net.conczin.mca.client.render.DynamicSkinCache;
+import net.conczin.mca.client.render.PlayerRenderState;
 import net.minecraft.client.model.PlayerModel;
 //?} else {
 /*import net.conczin.mca.client.model.CommonVillagerModel;
@@ -62,7 +62,7 @@ public final class McaClientCompat {
     /** MCA draws this player's first-person arm with something other than the account skin. */
     public static boolean drawsArm(AbstractClientPlayer player, String arm) {
         //? if neoforge {
-        return DynamicSkinCache.getBakedPlayerSkin(player) != null;
+        return PlayerRenderState.skin(player) != null;
         //?} else {
         /*return MCAClient.renderArms(player.getUUID(), arm);
         *///?}

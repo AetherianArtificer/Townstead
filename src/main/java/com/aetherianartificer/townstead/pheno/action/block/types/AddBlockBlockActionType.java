@@ -30,7 +30,7 @@ public final class AddBlockBlockActionType implements BlockActionType {
         if (id == null) return null;
         return ctx -> {
             if (!ctx.level().getBlockState(ctx.pos()).canBeReplaced()) return;
-            Block block = BuiltInRegistries.BLOCK.get(id);
+            Block block = BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
             if (block != null) ctx.level().setBlock(ctx.pos(), block.defaultBlockState(), 3);
         };
     }

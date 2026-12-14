@@ -117,6 +117,7 @@ class BuilderArcTest {
             vars.set("village_name", discovered ? "Elmford" : "");
             if (discovered) checks.add("discovered");
             if (thirst) checks.add("thirst_on");
+            checks.add("hunger_on");
             checks.add("hungry");
             checks.add("no_spare_beds");
             counts.put("idle_adults", 2);

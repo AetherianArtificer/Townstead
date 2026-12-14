@@ -32,7 +32,7 @@ public final class SpawnItemActionType implements ActionType {
         if (id == null) return null;
         int amount = GsonHelper.getAsInt(json, "amount", 1);
         return ctx -> {
-            Item item = BuiltInRegistries.ITEM.get(id);
+            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item == null || ctx.entity().level().isClientSide) return;
             ctx.entity().spawnAtLocation(new ItemStack(item, Math.max(1, amount)));
         };

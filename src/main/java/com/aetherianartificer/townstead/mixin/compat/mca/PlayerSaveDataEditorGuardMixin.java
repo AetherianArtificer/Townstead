@@ -53,8 +53,17 @@ public abstract class PlayerSaveDataEditorGuardMixin {
         }
 
         // The 1.21.1 line ships a FULL dummy save; its throwaway UUID has no business in
-        // the player's snapshot.
-        entityData.remove("UUID");
+        // the player's snapshot. A UUID with a family tree entry is a real person: MCA Descendants
+        // stores the soul it swapped the player with there and finds the descendants through it.
+        if (entityData.hasUUID("UUID") && !townstead$inFamilyTree(entityData.getUUID("UUID"))) {
+            entityData.remove("UUID");
+        }
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean townstead$inFamilyTree(java.util.UUID id) {
+        net.minecraft.server.level.ServerLevel world = ((PlayerSaveData) (Object) this).getWorld();
+        return world != null && net.conczin.mca.server.world.data.FamilyTree.get(world).getOrEmpty(id).isPresent();
     }
 
     /**

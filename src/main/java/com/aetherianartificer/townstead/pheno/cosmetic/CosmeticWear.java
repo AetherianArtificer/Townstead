@@ -49,7 +49,7 @@ public final class CosmeticWear {
     @Nullable
     public static Item wornItem(LivingEntity entity, EquipmentSlot slot) {
         ResourceLocation id = worn(entity, slot);
-        return id == null ? null : BuiltInRegistries.ITEM.get(id);
+        return id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
     }
 
     static List<Worn> active(LivingEntity entity) {

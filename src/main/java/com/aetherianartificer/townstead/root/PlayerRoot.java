@@ -3,6 +3,7 @@ package com.aetherianartificer.townstead.root;
 import com.aetherianartificer.townstead.root.gene.Genotype;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 
@@ -108,6 +109,12 @@ public final class PlayerRoot {
         return tag.contains(ROOT_KEY) ? tag.getString(ROOT_KEY) : tag.getString(LEGACY_ROOT_KEY); // legacy fallback
     }
 
+    /** The player's Root id, or null when none is set: an empty id would parse as {@code minecraft:}. */
+    public static @Nullable ResourceLocation rootLocation(Player player) {
+        String id = getRootId(player);
+        return id.isEmpty() ? null : ResourceLocation.tryParse(id);
+    }
+
     public static boolean hasRoot(Player player) {
         return !getRootId(player).isEmpty();
     }
@@ -171,7 +178,7 @@ public final class PlayerRoot {
             Heritage stored = Heritage.fromTag(tag.getCompound(HERITAGE_KEY));
             if (stored != null && !stored.isEmpty()) return stored;
         }
-        ResourceLocation rootId = ResourceLocation.tryParse(getRootId(player));
+        ResourceLocation rootId = rootLocation(player);
         return RootRegistry.seedHeritage(rootId == null ? RootRegistry.DEFAULT_ID : rootId);
     }
 
@@ -201,7 +208,7 @@ public final class PlayerRoot {
      * Returns whether anything was added.
      */
     public static boolean fillMissingGenes(Player player) {
-        ResourceLocation rootId = ResourceLocation.tryParse(getRootId(player));
+        ResourceLocation rootId = rootLocation(player);
         if (rootId == null) return false;
         Genotype genotype = getGenotype(player);
         if (genotype.isEmpty()) return false;
@@ -218,7 +225,7 @@ public final class PlayerRoot {
     public static Genotype getOrSeedGenotype(Player player, RandomSource random) {
         Genotype stored = getGenotype(player);
         if (!stored.isEmpty()) return stored;
-        ResourceLocation rootId = ResourceLocation.tryParse(getRootId(player));
+        ResourceLocation rootId = rootLocation(player);
         if (rootId == null) rootId = RootRegistry.DEFAULT_ID;
         Genotype seeded = Heredity.seedGenotype(rootId, random);
         setGenotype(player, seeded);

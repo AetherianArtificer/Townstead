@@ -13,24 +13,30 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//? if neoforge {
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
+//?}
 
 /**
  * Fades MCA's own body layers (skin/face/clothing/hair — the default {@code mca:villager}
  * rig and the genetics player) through invisibility transitions instead of vanilla's hard
- * cut. {@code render} computes {@code visible = !isInvisible()} and threads it to
- * {@code renderFinal}; while {@link InvisFade} still has alpha we keep the body drawing,
- * swap the render type to MCA's translucent one so vertex alpha blends, and scale the
- * colour's alpha by the fade. All draw passes funnel through the private
- * {@code renderModel}, and none of the four layer subclasses override the hooked methods,
- * so the base-class hooks cover every pass. Alternate-rig entities never reach these
- * hooks ({@code VillagerBodyLayerSuppressMixin} cancels {@code render}); their fade lives
- * in {@code SpeciesRigLayer}.
+ * cut. While {@link InvisFade} still has alpha we keep the body drawing, swap the render
+ * type to MCA's translucent one so vertex alpha blends, and scale the colour's alpha by the
+ * fade. Alternate-rig entities never reach these hooks ({@code VillagerBodyLayerSuppressMixin}
+ * cancels {@code render}); their fade lives in {@code SpeciesRigLayer}.
+ *
+ * <p>On 1.21.1 every MCA body layer, its attachment layer included, asks
+ * {@code VillagerLayer.Visibility} whether to draw, which render type to use and how to tint,
+ * so the hooks sit on that enum.</p>
  */
 //? if neoforge {
-@Mixin(VillagerLayer.class)
-public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
+@Mixin(targets = "net.conczin.mca.client.render.layer.VillagerLayer$Visibility", remap = false)
+public abstract class VillagerLayerFadeMixin {
 
-    /** The current pass's fade, stashed for renderModel which has no entity parameter. */
+    /** The current pass's fade, stashed for tint which has no entity parameter. */
     @Unique
     private static final ThreadLocal<Float> townstead$fade = ThreadLocal.withInitial(() -> 1f);
 
@@ -38,22 +44,20 @@ public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
     @Unique
     private static final ThreadLocal<Boolean> townstead$translucent = ThreadLocal.withInitial(() -> false);
 
-    // renderFinal is abstract here, so the body stays visible through the fade at render's own check.
-    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "render", remap = false,
+    // Each layer pass starts here, so the fade read here covers that pass's render type and tint.
+    @WrapOperation(method = "of", remap = false, expect = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isInvisible()Z"))
-    private boolean townstead$fadeVisible(LivingEntity entity,
-                                          com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original,
-                                          @com.llamalad7.mixinextras.sugar.Local(argsOnly = true, ordinal = 2) float partialTick) {
-        float fade = InvisFade.alpha(entity, partialTick);
+    private static boolean townstead$fadeVisible(LivingEntity entity, Operation<Boolean> original) {
+        Minecraft client = Minecraft.getInstance();
+        float fade = InvisFade.alpha(entity, client.getTimer().getGameTimeDeltaPartialTick(true));
         townstead$fade.set(fade);
-        townstead$translucent.set(fade > 0f && fade < 1f
-                && !net.minecraft.client.Minecraft.getInstance().shouldEntityAppearGlowing(entity));
+        townstead$translucent.set(fade > 0f && fade < 1f && !client.shouldEntityAppearGlowing(entity));
         return original.call(entity) && fade <= 0f;
     }
 
-    @Inject(method = "getRenderLayer", remap = false, at = @At("HEAD"), cancellable = true)
-    private void townstead$fadeRenderLayer(CallbackInfoReturnable<RenderType> cir,
-                                           @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) ResourceLocation texture) {
+    @Inject(method = "renderType", remap = false, at = @At("HEAD"), cancellable = true, expect = 1)
+    private void townstead$fadeRenderType(PlayerModel<?> model, ResourceLocation texture, boolean translucentLayer,
+                                          CallbackInfoReturnable<RenderType> cir) {
         // The cutout render type ignores vertex alpha; MCA's own translucent choice blends it.
         // Glowing keeps its outline path so a glowing entity still outlines while fading.
         if (townstead$translucent.get()) {
@@ -61,7 +65,7 @@ public abstract class VillagerLayerFadeMixin<T extends LivingEntity> {
         }
     }
 
-    @ModifyVariable(method = "renderModel", remap = false, at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    @ModifyVariable(method = "tint", remap = false, at = @At("HEAD"), argsOnly = true, ordinal = 0, expect = 1)
     private int townstead$fadeColor(int color) {
         float fade = townstead$fade.get();
         if (fade >= 1f) return color;

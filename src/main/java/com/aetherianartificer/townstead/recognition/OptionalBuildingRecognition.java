@@ -26,8 +26,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
@@ -59,6 +57,8 @@ import java.util.Set;
 public final class OptionalBuildingRecognition {
     /** How far from the player the nearest block of a building may be. */
     private static final int DISCOVERY_RADIUS = 16;
+    /** Extra copied ground past the farthest a site's walk can reach. */
+    private static final int COPY_MARGIN = 16;
     private static final int DEFAULT_REACH = 12;
     /** Liquids are surroundings rather than furniture; only the nearest few are recorded. */
     private static final int LIQUID_CAP = 64;
@@ -226,16 +226,42 @@ public final class OptionalBuildingRecognition {
     }
     private record Existing(Village village, Building building) {}
     /** {@code core}: the recipe group an anchor must belong to; null lets any part anchor. */
-    private record TypeEntry(String name, BuildingType type, int reach, @Nullable ResourceLocation core) {}
+    private record TypeEntry(String name, BuildingType type, int reach, @Nullable ResourceLocation core,
+                             Map<ResourceLocation, Boolean> coreBlocks) {
+        TypeEntry(String name, BuildingType type, int reach, @Nullable ResourceLocation core) {
+            this(name, type, reach, core, new HashMap<>());
+        }
+    }
     private record RoomBounds(Village village, Building room) {}
 
     /** One pass's rooms. Every seed asks about the same blocks, so each answer is kept for the pass. */
     private static final class Rooms {
         private final List<RoomBounds> bounds = new ArrayList<>();
         private final Long2ByteOpenHashMap inside = new Long2ByteOpenHashMap();
+        /** Every block inside a room, answered up front so the scan never reads MCA off the server thread. */
+        @Nullable private LongOpenHashSet all;
 
         void add(Village village, Building room) {
             bounds.add(new RoomBounds(village, room));
+        }
+
+        void answerAll(ServerLevel level) {
+            LongOpenHashSet in = new LongOpenHashSet();
+            BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+            for (RoomBounds entry : bounds) {
+                BlockPos min = entry.room().getPos0();
+                BlockPos max = entry.room().getPos1();
+                for (int x = min.getX(); x <= max.getX(); x++) {
+                    for (int y = min.getY(); y <= max.getY(); y++) {
+                        for (int z = min.getZ(); z <= max.getZ(); z++) {
+                            long key = BlockPos.asLong(x, y, z);
+                            if (in.contains(key)) continue;
+                            if (McaBuildingCompat.contains(level, entry.village(), entry.room(), cursor.set(x, y, z))) in.add(key);
+                        }
+                    }
+                }
+            }
+            all = in;
         }
     }
 
@@ -247,15 +273,123 @@ public final class OptionalBuildingRecognition {
      * cannot import a naturally generated village. Refresh deliberately performs the wider pass.
      */
     public static RefreshResult reconcileVillage(ServerLevel level, Village village) {
-        if (level == null || village == null) {
-            return new RefreshResult(0, 0);
+        Refresh refresh = prepareRefresh(level, village, false);
+        if (refresh == null) return new RefreshResult(0, 0);
+        refresh.compute();
+        return refresh.apply(level, village);
+    }
+
+    /**
+     * The village-wide pass in three steps: {@link #prepareRefresh} and {@link Refresh#apply} on the
+     * server thread, {@link Refresh#compute} on any thread when the refresh holds a copy of the world.
+     */
+    public static final class Refresh {
+        private final ServerLevel level;
+        private final List<TypeEntry> types;
+        private final BlockPos center;
+        private final int radius;
+        private final int minY;
+        private final int maxY;
+        private final Rooms rooms;
+        private final WorldSnapshot world;
+        /** Judged before the search when the refresh runs off the server thread. */
+        @Nullable private final Recheck recheck;
+        private List<Candidate> found = List.of();
+
+        private Refresh(ServerLevel level, List<TypeEntry> types, BlockPos center, int radius, int minY, int maxY,
+                        Rooms rooms, WorldSnapshot world, @Nullable Recheck recheck) {
+            this.recheck = recheck;
+            this.level = level;
+            this.types = types;
+            this.center = center;
+            this.radius = radius;
+            this.minY = minY;
+            this.maxY = maxY;
+            this.rooms = rooms;
+            this.world = world;
         }
+
+        /** Finds every complete site. Reads only the copied world, the rooms and the building types. */
+        public void compute() {
+            if (recheck != null) recheck.compute();
+            boolean[] seeded = typesWithSeeds(world, center, radius, types,
+                    minY - VILLAGE_HEIGHT_MARGIN, maxY + VILLAGE_HEIGHT_MARGIN);
+            List<List<MatchedBlock>> visible = sweep(world, center, radius, types, seeded);
+            SiteRequirements.Scan scan = new SiteRequirements.Scan(level, world);
+            Set<String> attempted = new HashSet<>();
+            List<Candidate> out = new ArrayList<>();
+
+            for (int i = 0; i < types.size(); i++) {
+                TypeEntry entry = types.get(i);
+                List<MatchedBlock> matches = visible.get(i);
+                if (matches.isEmpty()) continue;
+                sortByDistance(matches, center);
+                // Only saves work: a seed inside a site of this type already found finds it again.
+                LongOpenHashSet covered = new LongOpenHashSet();
+                // Only saves work: an anchor is always a solid part when one is in reach, and that part
+                // seeds on its own. Every water block of a lake seeding a dock froze the server.
+                boolean solidSeedsOnly = needsSolidPart(entry.type());
+                BlockIndex index = new BlockIndex(matches);
+                RequiredParts parts = RequiredParts.of(entry, matches);
+                for (MatchedBlock seed : matches) {
+                    if (covered.contains(seed.pos().asLong())) continue;
+                    if (entry.core() != null && !isCore(entry, seed)) continue;
+                    if (solidSeedsOnly && seed.block() instanceof LiquidBlock) continue;
+                    // Mineshafts and caves under the village are not its buildings.
+                    if (seed.pos().getY() < minY - VILLAGE_HEIGHT_MARGIN
+                            || seed.pos().getY() > maxY + VILLAGE_HEIGHT_MARGIN) continue;
+                    if (parts != null && !parts.allWithinReachOf(seed.pos(),
+                            !(seed.block() instanceof LiquidBlock) && !insideRoom(level, rooms, seed.pos()))) continue;
+                    Candidate candidate = assemble(level, scan, seed.pos(), entry, index, rooms, null);
+                    if (candidate == null) continue;
+                    candidate.positions().forEach(pos -> covered.add(pos.asLong()));
+                    String key = candidate.typeName() + ':' + candidate.min().asLong() + ':' + candidate.max().asLong();
+                    if (attempted.add(key)) out.add(candidate);
+                }
+            }
+            found = out;
+        }
+
+        /** Registers what {@link #compute} found. Server thread. */
+        public RefreshResult apply(ServerLevel level, Village village) {
+            if (recheck != null) recheck.apply(level, village);
+            List<Candidate> candidates = new ArrayList<>(found);
+            // A kept record keeps its kind: the player may have chosen it over a higher priority.
+            candidates.removeIf(candidate -> !otherKindsOnGround(level, candidate).isEmpty());
+            // Every kind competes at once for the same ground, so the order of the types never decides.
+            candidates.sort(ranking(false));
+            int created = 0;
+            int refreshed = 0;
+            for (Candidate candidate : SiteGeometry.select(candidates, OptionalBuildingRecognition::overlap)) {
+                // A site the player removed stays removed until they work on it again.
+                if (DismissedSites.dismissed(level, center(candidate))) continue;
+                Registration registration = register(level, candidate);
+                if (registration == Registration.CREATED) created++;
+                else if (registration == Registration.EXISTING) refreshed++;
+            }
+            return new RefreshResult(created, refreshed);
+        }
+    }
+
+    /**
+     * Discover every complete open-air site in the loaded part of a village. MCA's ordinary
+     * external-building action starts at the player's feet, which is useful while building but
+     * cannot import a naturally generated village. Refresh deliberately performs the wider pass.
+     * With {@code copy}, the refresh holds its own copy of the world and its rooms, so its
+     * compute step may run off the server thread.
+     */
+    public static @Nullable Refresh prepareRefresh(ServerLevel level, Village village, boolean copy) {
+        if (level == null || village == null) return null;
         removeLegacyMeetingRecords(village);
         // Records already on the books are judged first, so a wrong one neither survives the
-        // scan nor stretches the village it is measured against.
-        recheckVillage(level, village);
+        // scan nor stretches the village it is measured against. Off the server thread they are
+        // judged on the same copy, just before the search.
+        Recheck recheck = copy ? prepareRecheck(level, village, true) : null;
+        if (!copy) recheckVillage(level, village);
         List<TypeEntry> types = openAirTypes();
-        if (types.isEmpty()) return new RefreshResult(0, 0);
+        if (types.isEmpty()) return null;
+        // MCA resolves a type's block groups on first use; that write belongs on this thread.
+        for (TypeEntry entry : types) entry.type().getBlockToGroup();
         int maxReach = types.stream().mapToInt(TypeEntry::reach).max().orElse(DEFAULT_REACH);
 
         BlockPos center = new BlockPos(village.getCenter().getX(), village.getCenter().getY(),
@@ -276,54 +410,16 @@ public final class OptionalBuildingRecognition {
         int villageReach = Math.max(Math.max(center.getX() - box.minX(), box.maxX() - center.getX()),
                 Math.max(center.getZ() - box.minZ(), box.maxZ() - center.getZ()));
         int radius = Math.min(160, Math.max(48, villageReach + Math.max(24, maxReach)));
-        List<List<MatchedBlock>> visible = sweep(level, center, radius, types);
         Rooms rooms = registeredRooms(level, center);
-        SiteRequirements.Scan scan = new SiteRequirements.Scan(level);
-        Set<String> attempted = new HashSet<>();
-        List<Candidate> found = new ArrayList<>();
-
-        for (int i = 0; i < types.size(); i++) {
-            TypeEntry entry = types.get(i);
-            List<MatchedBlock> matches = visible.get(i);
-            matches.sort(Comparator.comparingDouble(block -> block.pos().distSqr(center)));
-            // Only saves work: a seed inside a site of this type already found finds it again.
-            LongOpenHashSet covered = new LongOpenHashSet();
-            // Only saves work: an anchor is always a solid part when one is in reach, and that part
-            // seeds on its own. Every water block of a lake seeding a dock froze the server.
-            boolean solidSeedsOnly = needsSolidPart(entry.type());
-            BlockIndex index = new BlockIndex(matches);
-            RequiredParts parts = RequiredParts.of(entry, matches);
-            for (MatchedBlock seed : matches) {
-                if (covered.contains(seed.pos().asLong())) continue;
-                if (entry.core() != null && !isCore(entry, seed)) continue;
-                if (solidSeedsOnly && seed.block() instanceof LiquidBlock) continue;
-                // Mineshafts and caves under the village are not its buildings.
-                if (seed.pos().getY() < minY - VILLAGE_HEIGHT_MARGIN
-                        || seed.pos().getY() > maxY + VILLAGE_HEIGHT_MARGIN) continue;
-                if (parts != null && !parts.allWithinReachOf(seed.pos(),
-                        !(seed.block() instanceof LiquidBlock) && !insideRoom(level, rooms, seed.pos()))) continue;
-                Candidate candidate = assemble(level, scan, seed.pos(), entry, index, rooms, null);
-                if (candidate == null) continue;
-                candidate.positions().forEach(pos -> covered.add(pos.asLong()));
-                String key = candidate.typeName() + ':' + candidate.min().asLong() + ':' + candidate.max().asLong();
-                if (attempted.add(key)) found.add(candidate);
-            }
+        WorldSnapshot world;
+        if (copy) {
+            rooms.answerAll(level);
+            // A site found at the edge walks out to its reach from a seed up to the discovery radius away.
+            world = WorldSnapshot.copy(level, center, radius + DISCOVERY_RADIUS + maxReach + COPY_MARGIN);
+        } else {
+            world = WorldSnapshot.live(level);
         }
-
-        // A kept record keeps its kind: the player may have chosen it over a higher priority.
-        found.removeIf(candidate -> !otherKindsOnGround(level, candidate).isEmpty());
-        // Every kind competes at once for the same ground, so the order of the types never decides.
-        found.sort(ranking(false));
-        int created = 0;
-        int refreshed = 0;
-        for (Candidate candidate : SiteGeometry.select(found, OptionalBuildingRecognition::overlap)) {
-            // A site the player removed stays removed until they work on it again.
-            if (DismissedSites.dismissed(level, center(candidate))) continue;
-            Registration registration = register(level, candidate);
-            if (registration == Registration.CREATED) created++;
-            else if (registration == Registration.EXISTING) refreshed++;
-        }
-        return new RefreshResult(created, refreshed);
+        return new Refresh(level, types, center, radius, minY, maxY, rooms, world, recheck);
     }
 
     /**
@@ -333,19 +429,88 @@ public final class OptionalBuildingRecognition {
      * not demolished.
      */
     public static RecheckResult recheckVillage(ServerLevel level, Village village) {
-        if (level == null || village == null) return new RecheckResult(0, 0);
+        Recheck recheck = prepareRecheck(level, village, false);
+        if (recheck == null) return new RecheckResult(0, 0);
+        recheck.compute();
+        return recheck.apply(level, village);
+    }
+
+    /** One record to judge, as it stood when the recheck was prepared. */
+    private record Judged(int id, String type, BlockPos min, BlockPos max, BlockPos center,
+                          List<BlockPos> stored, List<TypeEntry> family) {}
+
+    /**
+     * {@link #recheckVillage} in three steps, like {@link Refresh}: the records and rooms are read on
+     * the server thread, judged on any thread against a copy of the world, and applied back.
+     */
+    public static final class Recheck {
+        private final ServerLevel level;
+        private final WorldSnapshot world;
+        private final Rooms rooms;
+        private final List<Judged> judged;
+        private final Map<Integer, Candidate> verdicts = new HashMap<>();
+
+        private Recheck(ServerLevel level, WorldSnapshot world, Rooms rooms, List<Judged> judged) {
+            this.level = level;
+            this.world = world;
+            this.rooms = rooms;
+            this.judged = judged;
+        }
+
+        public void compute() {
+            SiteRequirements.Scan scan = new SiteRequirements.Scan(level, world);
+            for (Judged record : judged) verdicts.put(record.id(), recognizeAgain(world, scan, record, record.family(), rooms));
+        }
+
+        /** Server thread. A record that changed while it was judged is left for the next check. */
+        public RecheckResult apply(ServerLevel level, Village village) {
+            List<Integer> stale = new ArrayList<>();
+            boolean changed = false;
+            int kept = 0;
+            for (Judged record : judged) {
+                Building building = McaBuildings.byId(village, record.id());
+                if (building == null || !building.getType().equals(record.type())
+                        || !building.getPos0().equals(record.min()) || !building.getPos1().equals(record.max())) continue;
+                Candidate again = verdicts.get(record.id());
+                if (again == null) {
+                    stale.add(record.id());
+                    continue;
+                }
+                kept++;
+                if (!again.typeName().equals(building.getType())
+                        || !again.min().equals(building.getPos0()) || !again.max().equals(building.getPos1())) {
+                    McaBuildings.putSynthetic(village, building.getId(), toNbt(building.getId(), again));
+                    changed = true;
+                }
+            }
+            for (int id : stale) {
+                changed |= McaBuildings.remove(village, id);
+                Townstead.LOGGER.info("[OptionalBuilding] removed open-air building {} from village {}: "
+                        + "it no longer qualifies", id, village.getId());
+            }
+            if (changed) {
+                village.calculateDimensions();
+                village.markDirty();
+            }
+            return new RecheckResult(kept, stale.size());
+        }
+    }
+
+    /** With {@code copy}, the recheck holds its own copy of the ground it judges. Server thread. */
+    public static @Nullable Recheck prepareRecheck(ServerLevel level, Village village, boolean copy) {
+        if (level == null || village == null) return null;
         List<TypeEntry> types = openAirTypes();
-        if (types.isEmpty()) return new RecheckResult(0, 0);
+        if (types.isEmpty()) return null;
+        for (TypeEntry entry : types) entry.type().getBlockToGroup();
         Rooms rooms = new Rooms();
         for (Building building : McaBuildings.all(village)) {
             if (!McaBuildings.isOpenAirRecord(level, village, building)) {
                 rooms.add(village, building);
             }
         }
-        SiteRequirements.Scan scan = new SiteRequirements.Scan(level);
-        List<Integer> stale = new ArrayList<>();
-        boolean changed = false;
-        int kept = 0;
+        List<Judged> judged = new ArrayList<>();
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        int farthest = 0;
         for (Building building : List.copyOf(McaBuildings.all(village))) {
             if (!isRecheckable(level, village, building)) continue;
             List<TypeEntry> family = types.stream()
@@ -353,28 +518,24 @@ public final class OptionalBuildingRecognition {
                     .toList();
             // A type this pack no longer offers is the sanitizer's to retire, not ours to judge.
             if (family.isEmpty() || !loaded(level, building, family)) continue;
-            Candidate again = recognizeAgain(level, scan, building, family, rooms);
-            if (again == null) {
-                stale.add(building.getId());
-                continue;
-            }
-            kept++;
-            if (!again.typeName().equals(building.getType())
-                    || !again.min().equals(building.getPos0()) || !again.max().equals(building.getPos1())) {
-                McaBuildings.putSynthetic(village, building.getId(), toNbt(building.getId(), again));
-                changed = true;
-            }
+            judged.add(new Judged(building.getId(), building.getType(), building.getPos0(), building.getPos1(),
+                    building.getCenter(), building.getBlockPosStream().toList(), family));
+            minX = Math.min(minX, building.getPos0().getX());
+            minZ = Math.min(minZ, building.getPos0().getZ());
+            maxX = Math.max(maxX, building.getPos1().getX());
+            maxZ = Math.max(maxZ, building.getPos1().getZ());
+            farthest = Math.max(farthest, family.stream().mapToInt(TypeEntry::reach).max().orElse(DEFAULT_REACH));
         }
-        for (int id : stale) {
-            changed |= McaBuildings.remove(village, id);
-            Townstead.LOGGER.info("[OptionalBuilding] removed open-air building {} from village {}: "
-                    + "it no longer qualifies", id, village.getId());
+        WorldSnapshot world;
+        if (copy && !judged.isEmpty()) {
+            rooms.answerAll(level);
+            BlockPos middle = new BlockPos((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+            int half = Math.max(maxX - minX, maxZ - minZ) / 2 + 1;
+            world = WorldSnapshot.copy(level, middle, half + farthest + 2 * DISCOVERY_RADIUS + COPY_MARGIN);
+        } else {
+            world = WorldSnapshot.live(level);
         }
-        if (changed) {
-            village.calculateDimensions();
-            village.markDirty();
-        }
-        return new RecheckResult(kept, stale.size());
+        return new Recheck(level, world, rooms, judged);
     }
 
     /**
@@ -409,19 +570,22 @@ public final class OptionalBuildingRecognition {
      * The best tier of the record's family that still stands on its ground, seeded from where the
      * record says its blocks are, so the check starts where the building was found.
      */
-    private static @Nullable Candidate recognizeAgain(ServerLevel level, SiteRequirements.Scan scan,
-                                                      Building building, List<TypeEntry> family,
+    private static @Nullable Candidate recognizeAgain(WorldSnapshot world, SiteRequirements.Scan scan,
+                                                      Judged building, List<TypeEntry> family,
                                                       Rooms rooms) {
-        BlockPos min = building.getPos0();
-        BlockPos max = building.getPos1();
-        BlockPos center = building.getCenter();
+        ServerLevel level = scan.level();
+        BlockPos min = building.min();
+        BlockPos max = building.max();
+        BlockPos center = building.center();
         int halfExtent = Math.max(max.getX() - min.getX(), max.getZ() - min.getZ()) / 2 + 1;
         int maxReach = family.stream().mapToInt(TypeEntry::reach).max().orElse(DEFAULT_REACH);
-        List<List<MatchedBlock>> visible = sweep(level, center, halfExtent + maxReach + DISCOVERY_RADIUS, family);
+        boolean[] all = new boolean[family.size()];
+        Arrays.fill(all, true);
+        List<List<MatchedBlock>> visible = sweep(world, center, halfExtent + maxReach + DISCOVERY_RADIUS, family, all);
 
         List<BlockPos> origins = new ArrayList<>();
         origins.add(center);
-        List<BlockPos> stored = building.getBlockPosStream().toList();
+        List<BlockPos> stored = building.stored();
         int step = Math.max(1, stored.size() / RECHECK_ORIGINS);
         for (int i = 0; i < stored.size() && origins.size() <= RECHECK_ORIGINS; i += step) {
             origins.add(stored.get(i));
@@ -465,7 +629,8 @@ public final class OptionalBuildingRecognition {
 
     /** Whether the block belongs to the recipe group the type's sites grow from. */
     private static boolean isCore(TypeEntry entry, MatchedBlock block) {
-        return entry.type().getGroups(Map.of(block.id(), List.of(block.pos()))).containsKey(entry.core());
+        return entry.coreBlocks().computeIfAbsent(block.id(),
+                id -> entry.type().getGroups(Map.of(id, List.of(block.pos()))).containsKey(entry.core()));
     }
 
     /**
@@ -830,28 +995,34 @@ public final class OptionalBuildingRecognition {
      */
     private static List<List<MatchedBlock>> sweep(
             ServerLevel level, BlockPos origin, int radius, List<TypeEntry> types) {
+        boolean[] all = new boolean[types.size()];
+        Arrays.fill(all, true);
+        return sweep(WorldSnapshot.live(level), origin, radius, types, all);
+    }
+
+    private static List<List<MatchedBlock>> sweep(
+            WorldSnapshot world, BlockPos origin, int radius, List<TypeEntry> types, boolean[] include) {
         List<List<MatchedBlock>> visible = new ArrayList<>();
         for (int i = 0; i < types.size(); i++) visible.add(new ArrayList<>());
         Map<BlockState, int[]> wantedBy = new HashMap<>();
         java.util.function.Function<BlockState, int[]> wanted = state ->
-                wantedBy.computeIfAbsent(state, key -> typesMatching(types, key));
+                wantedBy.computeIfAbsent(state, key -> typesMatching(types, key, include));
 
         int minX = origin.getX() - radius, maxX = origin.getX() + radius;
         int minZ = origin.getZ() - radius, maxZ = origin.getZ() + radius;
         for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
             for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
-                if (!level.hasChunk(chunkX, chunkZ)) continue;
-                LevelChunk chunk = level.getChunk(chunkX, chunkZ);
-                LevelChunkSection[] sections = chunk.getSections();
+                // Only chunks already in memory: a chunk still loading would stall the server here.
+                var sections = world.sections(chunkX, chunkZ);
+                if (sections == null) continue;
                 for (int index = 0; index < sections.length; index++) {
-                    LevelChunkSection section = sections[index];
-                    if (section == null || section.hasOnlyAir()
-                            || !section.maybeHas(state -> wanted.apply(state).length > 0)) continue;
-                    int baseY = chunk.getSectionYFromSectionIndex(index) << 4;
+                    var section = sections[index];
+                    if (section == null || !section.maybeHas(state -> wanted.apply(state).length > 0)) continue;
+                    int baseY = world.sectionBaseY(index);
                     for (int x = Math.max(minX, chunkX << 4); x <= Math.min(maxX, (chunkX << 4) + 15); x++) {
                         for (int z = Math.max(minZ, chunkZ << 4); z <= Math.min(maxZ, (chunkZ << 4) + 15); z++) {
                             for (int y = 0; y < 16; y++) {
-                                BlockState state = section.getBlockState(x & 15, y, z & 15);
+                                BlockState state = section.get(x & 15, y, z & 15);
                                 if (state.isAir()) continue;
                                 int[] owners = wanted.apply(state);
                                 if (owners.length == 0) continue;
@@ -921,12 +1092,83 @@ public final class OptionalBuildingRecognition {
         }
     }
 
-    private static int[] typesMatching(List<TypeEntry> types, BlockState state) {
+    private static int[] typesMatching(List<TypeEntry> types, BlockState state, boolean[] include) {
         List<Integer> owners = new ArrayList<>();
         for (int i = 0; i < types.size(); i++) {
-            if (matchesBlock(types.get(i).type(), state)) owners.add(i);
+            if (include[i] && matchesBlock(types.get(i).type(), state)) owners.add(i);
         }
         return owners.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * Only saves work: which types have any block that may seed a site, read at the village's own
+     * height. A type with none finds nothing, so its blocks (every stone under a mason's yard) are
+     * never collected.
+     */
+    private static boolean[] typesWithSeeds(WorldSnapshot world, BlockPos origin, int radius,
+                                            List<TypeEntry> types, int minY, int maxY) {
+        boolean[] seeded = new boolean[types.size()];
+        int remaining = types.size();
+        Map<BlockState, int[]> seedsOf = new HashMap<>();
+        java.util.function.Function<BlockState, int[]> seedFor = state -> seedsOf.computeIfAbsent(state, key -> {
+            List<Integer> owners = new ArrayList<>();
+            ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(key.getBlock());
+            boolean liquid = key.getBlock() instanceof LiquidBlock;
+            for (int i = 0; i < types.size(); i++) {
+                TypeEntry entry = types.get(i);
+                if (!matchesBlock(entry.type(), key)) continue;
+                if (liquid && needsSolidPart(entry.type())) continue;
+                if (entry.core() != null && !isCore(entry, new MatchedBlock(id, key.getBlock(), BlockPos.ZERO))) continue;
+                owners.add(i);
+            }
+            return owners.stream().mapToInt(Integer::intValue).toArray();
+        });
+        int minX = origin.getX() - radius, maxX = origin.getX() + radius;
+        int minZ = origin.getZ() - radius, maxZ = origin.getZ() + radius;
+        for (int chunkX = minX >> 4; chunkX <= maxX >> 4 && remaining > 0; chunkX++) {
+            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4 && remaining > 0; chunkZ++) {
+                var sections = world.sections(chunkX, chunkZ);
+                if (sections == null) continue;
+                for (int index = 0; index < sections.length && remaining > 0; index++) {
+                    var section = sections[index];
+                    int baseY = world.sectionBaseY(index);
+                    if (baseY + 15 < minY || baseY > maxY) continue;
+                    if (section == null || !section.maybeHas(state -> seedFor.apply(state).length > 0)) continue;
+                    for (int x = Math.max(minX, chunkX << 4); x <= Math.min(maxX, (chunkX << 4) + 15); x++) {
+                        for (int z = Math.max(minZ, chunkZ << 4); z <= Math.min(maxZ, (chunkZ << 4) + 15); z++) {
+                            for (int y = Math.max(0, minY - baseY); y <= Math.min(15, maxY - baseY); y++) {
+                                for (int owner : seedFor.apply(section.get(x & 15, y, z & 15))) {
+                                    if (!seeded[owner]) {
+                                        seeded[owner] = true;
+                                        remaining--;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return seeded;
+    }
+
+    /** Nearest first, ties in sweep order: what a stable sort on distance gives, without boxing. */
+    private static void sortByDistance(List<MatchedBlock> matches, BlockPos center) {
+        if (matches.size() >= 1 << 24) {
+            matches.sort(Comparator.comparingDouble(block -> block.pos().distSqr(center)));
+            return;
+        }
+        long[] keys = new long[matches.size()];
+        for (int i = 0; i < keys.length; i++) {
+            BlockPos pos = matches.get(i).pos();
+            long dx = pos.getX() - center.getX(), dy = pos.getY() - center.getY(), dz = pos.getZ() - center.getZ();
+            keys[i] = (dx * dx + dy * dy + dz * dz) << 24 | i;
+        }
+        Arrays.sort(keys);
+        List<MatchedBlock> sorted = new ArrayList<>(keys.length);
+        for (long key : keys) sorted.add(matches.get((int) (key & 0xFFFFFF)));
+        matches.clear();
+        matches.addAll(sorted);
     }
 
     /** Whether MCA's recipe for the type counts this block. */
@@ -954,6 +1196,7 @@ public final class OptionalBuildingRecognition {
 
     private static boolean insideRoom(ServerLevel level, Rooms rooms, BlockPos pos) {
         if (rooms.bounds.isEmpty()) return false;
+        if (rooms.all != null) return rooms.all.contains(pos.asLong());
         long key = pos.asLong();
         if (rooms.inside.containsKey(key)) return rooms.inside.get(key) != 0;
         boolean inside = insideAnyRoom(level, rooms.bounds, pos);

@@ -71,15 +71,16 @@ public final class Farmland {
     }
 
     /**
-     * Whether a hoe could make farmland here once the block above is cleared. Modded dirt is asked
-     * directly when nothing stands on it; under a weed it counts until the till itself asks.
+     * Whether a hoe could make farmland here once the block above is cleared. Modded ground is asked
+     * directly when nothing stands on it; modded dirt under a weed counts until the till itself asks.
      */
     public static boolean canTill(Level level, BlockPos pos, BlockState state) {
         if (is(state)) return false;
         if (isVanillaTillable(state)) return true;
-        if (!state.is(BlockTags.DIRT)) return false;
         if ("minecraft".equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace())) return false;
-        return !level.getBlockState(pos.above()).isAir() || tilled(level, pos, state, null) != null;
+        boolean clear = level.getBlockState(pos.above()).isAir();
+        if (!clear) return state.is(BlockTags.DIRT);
+        return tilled(level, pos, state, null) != null;
     }
 
     /**

@@ -462,7 +462,8 @@ public final class BodyParts {
         if (rules.drop().isEmpty()) return;
         ResourceLocation id = ResourceLocation.tryParse(rules.drop());
         if (id == null) return;
-        Item item = BuiltInRegistries.ITEM.get(id);
+        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        if (item == null) return;
         ItemEntity dropped = new ItemEntity(bearer.level(), bearer.getX(), bearer.getY() + 1.0, bearer.getZ(), new ItemStack(item));
         if (!rules.keepDrop()) {
             // Just something falling to the ground: nobody picks it up, and it soon goes.

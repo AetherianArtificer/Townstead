@@ -40,7 +40,8 @@ import java.util.regex.Pattern;
  * default 24, without one) is good when {@code condition} held on at least {@code share} (default
  * 0.75) of its checked days and the optional {@code event} happened {@code per_season} times.
  * An event goal with {@code "distinct": "objectId"} counts each value of that field once, such as
- * different crops harvested. {@code subject} is {@code teller} (default) or {@code player}. A story names a goal in Ink as
+ * different crops harvested. An event goal's {@code condition} is tested on the entity in field
+ * {@code entity}; with {@code "at": "pos"} it is read at that field's block, such as the crop harvested. {@code subject} is {@code teller} (default) or {@code player}. A story names a goal in Ink as
  * {@code # goal: field_post} or, with parameters, {@code # goal: have_profession(farmer, 3)}.
  */
 public final class Goals {
@@ -182,7 +183,8 @@ public final class Goals {
                 }
                 EventMatcher matcher = EventMatcher.parse(event,
                         json.has("where") ? json.getAsJsonObject("where") : null,
-                        json.has("entity") ? json.get("entity").getAsString() : null, condition);
+                        json.has("entity") ? json.get("entity").getAsString() : null, condition,
+                        json.has("at") ? json.get("at").getAsString() : null);
                 long count = json.has("count") ? json.get("count").getAsLong() : 1L;
                 java.lang.reflect.Method distinct = null;
                 if (json.has("distinct")) {

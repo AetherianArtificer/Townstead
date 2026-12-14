@@ -147,6 +147,9 @@ public final class DescendantsBridge {
 
     // Around Descendants' swaps (see DescendantsMixin).
 
+    /** Set while a death swap runs, whose inner swap is with the soul, not a villager to become. */
+    public static final ThreadLocal<Boolean> DEATH_SWAP = ThreadLocal.withInitial(() -> false);
+
     public static void beforeDeathSwap(ServerPlayer player) {
         GlobalPos here = GlobalPos.of(player.level().dimension(), player.blockPosition());
         GlobalPos at = player.isDeadOrDying() ? here : player.getLastDeathLocation().orElse(here);

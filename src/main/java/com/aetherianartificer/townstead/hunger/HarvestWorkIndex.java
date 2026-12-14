@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComposterBlock;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -97,12 +98,18 @@ public final class HarvestWorkIndex {
         FARM_SNAPSHOTS.keySet().removeIf(key -> key.dimensionId().equals(dimensionId));
     }
 
+    /** A vanilla composter, or any block another mod registers as the farmer's job site. */
+    static boolean isComposter(BlockState state) {
+        return state.getBlock() instanceof ComposterBlock
+                || PoiTypes.forState(state).map(type -> type.is(PoiTypes.FARMER)).orElse(false);
+    }
+
     private static ComposterSnapshot buildComposterSnapshot(ServerLevel level, BlockPos center, int horizontalRadius, int verticalRadius, long gameTime) {
         List<BlockPos> composters = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(
                 center.offset(-horizontalRadius, -verticalRadius, -horizontalRadius),
                 center.offset(horizontalRadius, verticalRadius, horizontalRadius))) {
-            if (level.getBlockState(pos).getBlock() instanceof ComposterBlock) {
+            if (isComposter(level.getBlockState(pos))) {
                 composters.add(pos.immutable());
             }
         }
@@ -124,6 +131,10 @@ public final class HarvestWorkIndex {
         List<BlockPos> ropeTargets = new ArrayList<>();
         List<BlockPos> fertilizeTargets = new ArrayList<>();
         Set<Long> groomSeen = new HashSet<>();
+        // Paddy water floods its neighbours, and TFC only tills under air: flood once every
+        // paddy cell is tilled.
+        List<BlockPos> paddyWaterTargets = new ArrayList<>();
+        boolean paddyUntilled = false;
 
         for (PlannedCell cell : blueprint.cells()) {
             BlockPos soilPos = cell.soilPos();
@@ -242,8 +253,10 @@ public final class HarvestWorkIndex {
             }
 
             if (cell.desiredSoil() == SoilType.PADDY) {
+                int tillsBefore = tillTargets.size();
                 scanPaddyCell(level, blueprint, cell, soilState, cropState, harvestTargets, plantTargets,
-                        tillTargets, waterTargets, groomTargets, groomSeen);
+                        tillTargets, paddyWaterTargets, groomTargets, groomSeen);
+                if (tillTargets.size() > tillsBefore) paddyUntilled = true;
                 continue;
             }
 
@@ -339,6 +352,7 @@ public final class HarvestWorkIndex {
                 }
             }
         }
+        if (!paddyUntilled) waterTargets.addAll(paddyWaterTargets);
 
         return new FarmSnapshot(
                 List.copyOf(harvestTargets),
@@ -385,7 +399,7 @@ public final class HarvestWorkIndex {
             return;
         }
         if (!flooded) {
-            if (cropState.isAir()) waterTargets.add(cropPos.immutable());
+            if (cropState.isAir() || cropState.is(Blocks.WATER)) waterTargets.add(cropPos.immutable());
             return;
         }
         if (!SeedAssignment.NONE.equals(cell.seedAssignment())

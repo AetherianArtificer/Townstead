@@ -72,6 +72,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.Nullable;
+import net.minecraft.server.MinecraftServer;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Optional;
@@ -652,6 +653,7 @@ public class FishermanWorkTask extends Behavior<VillagerEntityMCA> implements Wo
         townstead$broadcastHookLink(level, hook, villager,
                 waterPos.getX() + 0.5D, waterPos.getY() + 0.5D, waterPos.getZ() + 0.5D);
         level.addFreshEntity(hook);
+        TENDED_HOOKS.put(hook, level.getGameTime());
         currentHook = new WeakReference<>(hook);
         hookSpawnedTick = level.getGameTime();
         nextHookLinkSyncTick = level.getGameTime() + HOOK_LINK_REFRESH_TICKS;
@@ -913,6 +915,7 @@ public class FishermanWorkTask extends Behavior<VillagerEntityMCA> implements Wo
         fakePlayer.setPos(villager.getX(), villager.getEyeY(), villager.getZ());
         fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, townstead$vanillaRodProxy());
         FishingHook hook = currentHook == null ? null : currentHook.get();
+        if (hook != null && hook.isAlive()) TENDED_HOOKS.put(hook, level.getGameTime());
         if (hook != null && hook.isAlive() && level.getGameTime() >= nextHookLinkSyncTick) {
             townstead$broadcastHookLink(level, hook, villager);
             nextHookLinkSyncTick = level.getGameTime() + HOOK_LINK_REFRESH_TICKS;
@@ -1178,6 +1181,31 @@ public class FishermanWorkTask extends Behavior<VillagerEntityMCA> implements Wo
         this.phase = next;
         this.phaseEnteredTick = gameTime;
         if (next == Phase.IDLE) storageTarget = null;
+    }
+
+    /** Each cast hook and the last tick its fisherman tended it. */
+    private static final java.util.Map<FishingHook, Long> TENDED_HOOKS = new java.util.WeakHashMap<>();
+    private static final long UNTENDED_HOOK_TICKS = 100L;
+
+    /**
+     * Reels in hooks no fisherman tends any more. A fisherman who dies or unloads mid-cast never
+     * stops the task, and the hook's stand-in owner would keep it out for good.
+     */
+    public static void sweepUntendedHooks(MinecraftServer server) {
+        if (TENDED_HOOKS.isEmpty() || server.overworld().getGameTime() % 20L != 0L) return;
+        var it = TENDED_HOOKS.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            FishingHook hook = entry.getKey();
+            if (hook.isRemoved()) {
+                it.remove();
+            } else if (hook.level() instanceof ServerLevel level
+                    && level.getGameTime() - entry.getValue() > UNTENDED_HOOK_TICKS) {
+                it.remove();
+                townstead$broadcastHookUnlink(level, hook, hook.getId());
+                hook.discard();
+            }
+        }
     }
 
     private void discardHook(ServerLevel level) {

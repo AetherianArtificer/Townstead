@@ -79,6 +79,29 @@ public final class WerewolfVillagers {
         KEPT_BACK.remove(id);
     }
 
+    private static volatile java.lang.reflect.Method setWerewolfFaction;
+    private static volatile boolean noWerewolfMark;
+
+    /**
+     * Clears the Werewolves mod's own villager werewolf mark from an MCA villager. With it, a full
+     * moon, a hit or a village capture swaps the villager for one of that mod's werewolf mobs, and the
+     * villager is gone without a death. Werewolf villagers come from Townstead's state instead.
+     */
+    public static void clearForeignMark(net.minecraft.world.entity.Entity entity) {
+        if (noWerewolfMark || !(entity instanceof VillagerEntityMCA) || entity.level().isClientSide) return;
+        try {
+            java.lang.reflect.Method method = setWerewolfFaction;
+            if (method == null) {
+                method = Class.forName("de.teamlapen.werewolves.api.entities.werewolf.IVillagerTransformable")
+                        .getMethod("setWerewolfFaction", boolean.class);
+                setWerewolfFaction = method;
+            }
+            if (method.getDeclaringClass().isInstance(entity)) method.invoke(entity, false);
+        } catch (Throwable ignored) {
+            noWerewolfMark = true;
+        }
+    }
+
     /** Server stop: these are timers on one world's clock. */
     public static void clear() {
         LAST_HEALTH.clear();

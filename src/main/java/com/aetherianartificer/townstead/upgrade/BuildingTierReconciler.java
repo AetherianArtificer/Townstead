@@ -63,6 +63,8 @@ public final class BuildingTierReconciler {
             for (int i = 0; i < currentIndex; i++) {
                 String candidate = matching.get(i);
                 if (BuildingChecks.of(candidate).isEmpty()) continue;
+                // The tier family's own order is settled by reconcileBuilding: a lower tier never takes over.
+                if (BuildingCandidatePolicy.sameTierFamily(candidate, current)) continue;
                 BuildingChecks.Failure failure = BuildingChecks.failure(level, village, building, candidate);
                 if (failure == null && !building.isTypeForced()) {
                     chosen = candidate;

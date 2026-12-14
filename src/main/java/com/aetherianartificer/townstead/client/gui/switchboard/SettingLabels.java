@@ -30,6 +30,11 @@ final class SettingLabels {
     }
 
     static @Nullable Component tooltip(SettingIndex.Entry entry, boolean locked) {
+        return tooltip(entry, locked, null);
+    }
+
+    /** With {@code current}, a setting whose meaning depends on its value also says what the value does. */
+    static @Nullable Component tooltip(SettingIndex.Entry entry, boolean locked, @Nullable Object current) {
         String key = LANG + entry.key() + ".tooltip";
         Component text = null;
         if (I18n.exists(key)) {
@@ -38,9 +43,24 @@ final class SettingLabels {
             String comment = SettingIndex.comment(entry);
             if (comment != null && !comment.isBlank()) text = Component.literal(comment.lines().findFirst().orElse(""));
         }
+        Component now = valueNote(entry, current);
+        if (now != null) text = text == null ? now : text.copy().append("\n").append(now);
         if (!locked) return text;
         Component lockedText = Component.translatable("townstead.switchboard.locked").withStyle(ChatFormatting.GOLD);
         return text == null ? lockedText : text.copy().append("\n").append(lockedText);
+    }
+
+    /** Apparent years a human spends growing up, and the age it becomes a senior at. */
+    private static final int CHILDHOOD_YEARS = 18;
+    private static final int SENIOR_AT_YEARS = 65;
+
+    private static @Nullable Component valueNote(SettingIndex.Entry entry, @Nullable Object current) {
+        if (!"calendar.agingScale".equals(entry.key()) || !(current instanceof Number pace)) return null;
+        double daysPerYear = pace.doubleValue();
+        return Component.translatableWithFallback(LANG + "calendar.agingScale.now",
+                "At this pace, a child grows up in about %s game-days and becomes a senior after about %s.",
+                Math.round(daysPerYear * CHILDHOOD_YEARS), Math.round(daysPerYear * SENIOR_AT_YEARS))
+                .withStyle(ChatFormatting.GRAY);
     }
 
     /** "PACK_DECIDED" and "farmerFarmRadius" both read as words. */

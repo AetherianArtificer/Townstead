@@ -68,7 +68,8 @@ public record AspectC2SPayload(int entityId, String aspect, boolean pick, String
             for (var option : definition.aspect().options()) {
                 looks.add(new AspectS2CPayload.Look(option.id(), option.count(), AspectPicks.optionValue(target, option)));
             }
-            options.add(new AspectS2CPayload.Choice(definition.id().toString(), java.util.List.copyOf(looks)));
+            options.add(new AspectS2CPayload.Choice(definition.id().toString(), java.util.List.copyOf(looks),
+                    AspectPicks.previews(target, definition)));
         }
         ResourceLocation current = AspectPicks.current(target);
         AspectS2CPayload reply = new AspectS2CPayload(payload.entityId(), options,

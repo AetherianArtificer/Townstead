@@ -43,11 +43,12 @@ public final class VillageSelectorType implements SelectorType {
                                              Order order, int limit) {
         Village village = village(ctx);
         if (village == null) return List.of();
-        AABB bounds = AABB.of(village.getBox());
+        // MCA's own village border: the buildings plus a margin, so residents out in the fields count.
+        AABB bounds = AABB.of(village.getBox()).inflate(Village.BORDER_MARGIN);
         LivingEntity self = ctx.self();
         List<LivingEntity> found = new ArrayList<>(ctx.level().getEntitiesOfClass(
                 LivingEntity.class, bounds,
-                entity -> entity != self
+                entity -> entity != self && village.isWithinBorder(entity)
                         && (where == null || where.test(new ConditionContext(entity)))));
         switch (order) {
             case NEAREST -> found.sort(Comparator.comparingDouble(

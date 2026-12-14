@@ -145,6 +145,10 @@
       "comparison": "<",
       "compare_to": 0
     },
+    "hunger_on": {
+      "type": "pheno:need_enabled",
+      "need": "hunger"
+    },
     "thirst_on": {
       "type": "pheno:need_enabled",
       "need": "thirst"
@@ -256,6 +260,13 @@
       "condition": {
         "type": "pheno:or",
         "conditions": [
+          {
+            "type": "pheno:not",
+            "condition": {
+              "type": "pheno:need_enabled",
+              "need": "hunger"
+            }
+          },
           {
             "type": "pheno:value",
             "value": {

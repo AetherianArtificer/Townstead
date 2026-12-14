@@ -22,7 +22,7 @@ public final class StartingEquipment {
             String geneId = gene.id().toString();
             if (PlayerRoot.hasGrantedStarting(player, geneId)) continue;
             for (StartingEquipmentGeneType.Entry entry : instance.items()) {
-                Item item = BuiltInRegistries.ITEM.get(entry.item());
+                Item item = BuiltInRegistries.ITEM.getOptional(entry.item()).orElse(null);
                 if (item == null) continue;
                 ItemStack stack = new ItemStack(item, entry.count());
                 if (entry.slot() != null && player.getItemBySlot(entry.slot()).isEmpty()) {

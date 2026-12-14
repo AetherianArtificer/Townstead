@@ -2,6 +2,7 @@
   "schema": "townstead:decoration/v1",
   "spirits": { "nautical": 1 },
   "radius": 6,
+  "max_anchor_group": 64,
   "variants": [
     {"anchor": "minecraft:water", "requires": {"minecraft:smooth_sandstone": 80}},
     {"anchor": "minecraft:water", "requires": {"minecraft:cobblestone": 60, "minecraft:oak_fence": 8}},

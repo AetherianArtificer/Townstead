@@ -17,9 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Everything Townstead needs from MCA Descendants, applied only when it is present:
  *
  * <ul>
- *   <li>Its two swaps, so Townstead's parts come along: at death the old self becomes the soul
- *   (kept as a past life), and when a descendant is chosen the player takes on that villager's
- *   Root and name.</li>
+ *   <li>Its swaps, so Townstead's parts come along: at death the old self becomes the soul
+ *   (kept as a past life), and in any other swap (a chosen descendant, its swap command) the
+ *   player takes on that villager's Root and name.</li>
  *   <li>Its death and respawn handlers, whose "hardcore only" check passes while Townstead runs
  *   them for a player who chose "Continue as a descendant".</li>
  * </ul>
@@ -36,6 +36,7 @@ public abstract class DescendantsMixin {
 
     @Inject(method = "evilSwapVillagerAndPlayer", at = @At("HEAD"), require = 0)
     private static void townstead$beforeDeathSwap(LivingEntity soul, ServerPlayer player, DamageSource source, CallbackInfo ci) {
+        DescendantsBridge.DEATH_SWAP.set(true);
         try {
             DescendantsBridge.beforeDeathSwap(player);
         } catch (RuntimeException e) {
@@ -45,6 +46,7 @@ public abstract class DescendantsMixin {
 
     @Inject(method = "evilSwapVillagerAndPlayer", at = @At("RETURN"), require = 0)
     private static void townstead$afterDeathSwap(LivingEntity soul, ServerPlayer player, DamageSource source, CallbackInfo ci) {
+        DescendantsBridge.DEATH_SWAP.set(false);
         try {
             DescendantsBridge.afterDeathSwap(soul, player);
         } catch (RuntimeException e) {
@@ -52,8 +54,9 @@ public abstract class DescendantsMixin {
         }
     }
 
-    @Inject(method = "goodSwapVillagerAndPlayer", at = @At("HEAD"), require = 0)
+    @Inject(method = "swapVillagerAndPlayer", at = @At("HEAD"), require = 0)
     private static void townstead$beforeChosenSwap(LivingEntity target, ServerPlayer player, CallbackInfo ci) {
+        if (DescendantsBridge.DEATH_SWAP.get()) return;
         try {
             DescendantsBridge.beforeChosenSwap(target, player);
         } catch (RuntimeException e) {
@@ -61,8 +64,9 @@ public abstract class DescendantsMixin {
         }
     }
 
-    @Inject(method = "goodSwapVillagerAndPlayer", at = @At("RETURN"), require = 0)
+    @Inject(method = "swapVillagerAndPlayer", at = @At("RETURN"), require = 0)
     private static void townstead$afterChosenSwap(LivingEntity target, ServerPlayer player, CallbackInfo ci) {
+        if (DescendantsBridge.DEATH_SWAP.get()) return;
         try {
             DescendantsBridge.afterChosenSwap(player);
         } catch (RuntimeException e) {

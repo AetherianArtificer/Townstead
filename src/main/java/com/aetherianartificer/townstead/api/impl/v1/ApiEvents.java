@@ -245,9 +245,10 @@ public final class ApiEvents {
 
     public static void workCompleted(LivingEntity worker, ResourceLocation professionId, String verb,
                                      @Nullable ResourceLocation objectId, float magnitude, int appliedXp,
-                                     int tierBefore, int tierAfter) {
+                                     int tierBefore, int tierAfter, @Nullable net.minecraft.core.BlockPos pos) {
         safe(() -> post(new WorkCompletedEvent(worker, worker.getUUID(), professionId.toString(), verb == null ? "" : verb,
-                Optional.ofNullable(objectId), magnitude, appliedXp, tierBefore, tierAfter)));
+                Optional.ofNullable(objectId), magnitude, appliedXp, tierBefore, tierAfter,
+                Optional.ofNullable(pos == null ? null : pos.immutable()))));
     }
 
     public static void professionChanged(LivingEntity villager, String before, String after) {

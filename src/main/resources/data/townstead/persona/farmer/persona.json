@@ -74,9 +74,10 @@
       "event": "townstead:work_completed",
       "where": { "village": "teller", "verb": "townstead:harvested" },
       "entity": "worker",
+      "at": "pos",
       "condition": {
-        "type": "pheno:block_in_radius",
-        "radius": 2,
+        "type": "pheno:block",
+        "y": -1,
         "block_condition": { "type": "pheno:block", "block": "farmersdelight:rich_soil_farmland" }
       }
     },

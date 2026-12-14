@@ -551,6 +551,8 @@ public final class QuestLedgerScreen extends Screen {
         int cursor = right;
         for (int index = tags.size() - 1; index >= 0; index--) {
             String id = tags.get(index).toLowerCase(Locale.ROOT);
+            // Tags with no name are for the code (such as who gave the quest), not to be shown.
+            if (!net.minecraft.client.resources.language.I18n.exists("townstead.quest_ledger.tag." + id)) continue;
             Component label = Component.translatable("townstead.quest_ledger.tag." + id);
             int w = font.width(label) + 8;
             cursor -= w;

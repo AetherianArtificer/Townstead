@@ -46,7 +46,7 @@ public final class FireProjectileActionType implements ActionType {
         return ctx -> {
             LivingEntity shooter = ctx.entity();
             if (!(shooter.level() instanceof ServerLevel level)) return;
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(entityId);
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
             if (type == null) return;
             Entity projectile = type.create(level);
             if (projectile == null) return;

@@ -33,7 +33,7 @@ public final class ModifyHarvestGeneType implements GeneType {
 
         public boolean matches(BlockState state) {
             if (tag != null && state.is(tag)) return true;
-            return blockId != null && state.is(BuiltInRegistries.BLOCK.get(blockId));
+            return blockId != null && BuiltInRegistries.BLOCK.getOptional(blockId).map(state::is).orElse(false);
         }
     }
 

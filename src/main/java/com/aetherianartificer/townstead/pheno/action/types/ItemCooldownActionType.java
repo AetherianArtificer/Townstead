@@ -32,7 +32,7 @@ public final class ItemCooldownActionType implements ActionType {
         if (id == null) return null;
         int cooldown = GsonHelper.getAsInt(json, "cooldown", 20);
         return ctx -> {
-            Item item = BuiltInRegistries.ITEM.get(id);
+            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item != null && ctx.entity() instanceof Player player) {
                 player.getCooldowns().addCooldown(item, cooldown);
             }

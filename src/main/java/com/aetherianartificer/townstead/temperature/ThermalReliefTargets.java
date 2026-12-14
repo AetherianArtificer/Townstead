@@ -42,7 +42,8 @@ public final class ThermalReliefTargets {
         if (cold && villager.isInWater()) {
             Set<BlockPos> tried = new HashSet<>();
             for (int i = 0; i < 4; i++) {
-                BlockPos exit = ThermalBlocks.nearestStandable(level, here, 16, pos -> !tried.contains(pos));
+                BlockPos exit = ThermalBlocks.nearestStandable(level, here, 16,
+                        pos -> !tried.contains(pos) && !excluded.contains(pos));
                 if (exit == null) break;
                 var path = villager.getNavigation().createPath(exit, 0);
                 if (path != null && path.canReach()) return new Target(exit, "dry_land");

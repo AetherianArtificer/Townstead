@@ -9,6 +9,7 @@ import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.client.model.HumanoidModel;
 //? if neoforge {
 import net.conczin.mca.client.model.VillagerOverlayModel;
+import net.conczin.mca.entity.VillagerLike;
 import net.minecraft.client.model.PlayerModel;
 //?}
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -28,9 +29,12 @@ public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity> exte
         super(parent, model);
     }
 
-    // MCA 7.8 sets the hair model's visibility in configureModel, just before drawing.
-    @Inject(method = "configureModel", remap = false, at = @At("TAIL"), expect = 1)
-    private void townstead$applyClothingHairCoverage(T entity, CallbackInfo ci) {
+    // MCA sets the hair model's visibility and morphology at the top of renderLayer, just before drawing.
+    @Inject(method = "renderLayer", remap = false, expect = 1, at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            target = "Lnet/conczin/mca/client/model/VillagerOverlayModel;applyMorphology(Lnet/conczin/mca/entity/VillagerLike;)V"))
+    private void townstead$applyClothingHairCoverage(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                                                      T entity, VillagerLike<?> appearance, float partialTick,
+                                                      Visibility visibility, CallbackInfo ci) {
     //?} else {
     /*public abstract class HairLayerCoveredClothingMixin<T extends LivingEntity, M extends HumanoidModel<T>>
         extends VillagerLayer<T, M> {

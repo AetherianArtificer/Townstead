@@ -188,7 +188,7 @@ public final class RootServerLogic {
         }
 
         if (entityId == RootSetC2SPayload.SELF) {
-            ResourceLocation rootId = ResourceLocation.tryParse(PlayerRoot.getRootId(sp));
+            ResourceLocation rootId = PlayerRoot.rootLocation(sp);
             var hairSettings = com.aetherianartificer.townstead.root.appearance.HairResolver.resolve(rootId,
                     PlayerRoot.getHeritage(sp));
             clamped = com.aetherianartificer.townstead.root.appearance.HairColors.clampSnapshot(
@@ -303,7 +303,7 @@ public final class RootServerLogic {
         if (entityId == RootSetC2SPayload.SELF) {
             Genotype genotype = PlayerRoot.getGenotype(sp);
             if (genotype.isEmpty()) return RootSetC2SPayload.NONE;
-            ResourceLocation rootId = ResourceLocation.tryParse(PlayerRoot.getRootId(sp));
+            ResourceLocation rootId = PlayerRoot.rootLocation(sp);
             Allele stored = Heredity.unscaleByHeritage(allele,
                     PlayerRoot.getHeritage(sp));
             genotype.set(locus, stored, stored);

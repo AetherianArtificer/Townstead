@@ -62,6 +62,13 @@ public final class DecorationSavedData extends SavedData {
         return tag;
     }
 
+    /** A private copy holding only these records, in this order, for a scan off the server thread. */
+    static DecorationSavedData detached(List<DecorationInstance> instances) {
+        DecorationSavedData copy = new DecorationSavedData();
+        for (DecorationInstance instance : instances) copy.index(instance);
+        return copy;
+    }
+
     public @Nullable DecorationInstance at(BlockPos anchor) {
         return byAnchor.get(anchor.asLong());
     }

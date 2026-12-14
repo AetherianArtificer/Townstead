@@ -126,7 +126,7 @@ VAR interrupted = false
     ~ return "push"
 - worry() == "rest" and not rest:
     ~ return "rest"
-- worry() == "pot" and not pot:
+- worry() == "pot" and not pot and check("hunger_on"):
     ~ return "pot"
 - worry() == "work" and not work:
     ~ return "work"
@@ -136,7 +136,7 @@ VAR interrupted = false
     ~ return "farmer"
 - not beds:
     ~ return "beds"
-- not pot:
+- not pot and check("hunger_on"):
     ~ return "pot"
 - not work:
     ~ return "work"
@@ -161,14 +161,14 @@ VAR interrupted = false
 === function first_worry_started() ===
 {worry():
 - "rest": ~ return rest > 0
-- "pot": ~ return pot > 0
+- "pot": ~ return pot > 0 or not check("hunger_on")
 - "work": ~ return work > 0
 - "water": ~ return water > 0 or not check("thirst_on")
 }
 ~ return beds > 0
 
 === function done_all() ===
-~ return (done_push or not check("discovered")) and done_beds and done_pot and done_work and (done_water or not check("thirst_on"))
+~ return (done_push or not check("discovered")) and done_beds and (done_pot or not check("hunger_on")) and done_work and (done_water or not check("thirst_on"))
 
 // The first thing they look for, from what killed their town.
 === function worry() ===

@@ -1625,6 +1625,12 @@ public final class TownsteadNetwork {
         townstead$clearProfessionState(villager);
 
         ProfessionTradeLedger.activate(villager, newProf);
+        // A manual pick is a new hire: it leaves its old seat and starts junior in the new career,
+        // so it never outranks the worker already seated there.
+        com.aetherianartificer.townstead.profession.ProfessionSites.seatChanged(villager, false);
+        if (newProf != VillagerProfession.NONE) {
+            com.aetherianartificer.townstead.profession.ProfessionSites.seatChanged(villager, true);
+        }
 
         if (claimedJobSite != null) {
             villager.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), claimedJobSite));

@@ -29,7 +29,7 @@ public final class Immortality {
      */
     public static boolean isImmortal(net.minecraft.world.entity.player.Player player) {
         net.minecraft.resources.ResourceLocation rootId =
-                net.minecraft.resources.ResourceLocation.tryParse(PlayerRoot.getRootId(player));
+                PlayerRoot.rootLocation(player);
         if (rootId == null) return false;
         for (var inherited : RootRegistry.effectiveInheritedGenes(rootId)) {
             var gene = com.aetherianartificer.townstead.root.gene.GeneRegistry.byId(inherited.geneId());

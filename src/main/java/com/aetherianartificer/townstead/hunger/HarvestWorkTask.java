@@ -54,7 +54,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.StemBlock;
@@ -321,7 +320,7 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
         if (!WorkTaskDeclarations.permitsTask(villager, WorkTaskTypes.HARVEST)) return false;
         if (brain.isPanicking() || villager.getLastHurtByMob() != null) return false;
         if (townstead$getCurrentScheduleActivity(villager) != Activity.WORK) return false;
-        if (farmAnchor != null && level.getBlockState(farmAnchor).getBlock() instanceof ComposterBlock) {
+        if (farmAnchor != null && HarvestWorkIndex.isComposter(level.getBlockState(farmAnchor))) {
             return true;
         }
         farmAnchor = townstead$findWorkAnchor(level, villager);
@@ -486,7 +485,11 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
             double s = Math.sqrt(villager.distanceToSqr(cachedRopeTarget.getX() + 0.5, cachedRopeTarget.getY() + 0.5, cachedRopeTarget.getZ() + 0.5));
             if (s + 3 * PROX_PENALTY < bestScore) { bestScore = s + 3 * PROX_PENALTY; bestTarget = cachedRopeTarget; bestAction = ActionType.ROPE; }
         }
-        if (cachedFertilizeTarget != null) {
+        // Feeding waits until the plan is set up: a fed crop ripens beside the farmer, and harvest
+        // and replant there would otherwise always outrank tilling and planting farther off.
+        boolean setupPending = (cachedHasHoe && cachedTillTarget != null)
+                || (cachedHasSeed && cachedPlantTarget != null);
+        if (cachedFertilizeTarget != null && !setupPending) {
             double s = Math.sqrt(villager.distanceToSqr(cachedFertilizeTarget.getX() + 0.5, cachedFertilizeTarget.getY() + 0.5, cachedFertilizeTarget.getZ() + 0.5));
             if (s + 3 * PROX_PENALTY < bestScore) { bestScore = s + 3 * PROX_PENALTY; bestTarget = cachedFertilizeTarget; bestAction = ActionType.FERTILIZE; }
         }
@@ -1572,7 +1575,9 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
         // A PADDY cell floods the space above its tilled soil.
         PlannedCell paddy = farmBlueprint == null ? null : farmBlueprint.cellAt(soilPos.below());
         if (paddy != null && paddy.desiredSoil() == com.aetherianartificer.townstead.farming.cellplan.SoilType.PADDY) {
-            return level.getBlockState(soilPos).isAir() && com.aetherianartificer.townstead.farming.Farmland.is(level.getBlockState(soilPos.below()));
+            boolean open = level.getBlockState(soilPos).isAir()
+                    || (level.getBlockState(soilPos).is(Blocks.WATER) && !level.getFluidState(soilPos).isSource());
+            return open && com.aetherianartificer.townstead.farming.Farmland.is(level.getBlockState(soilPos.below()));
         }
         // Only cells explicitly painted as WATER in the plan accept water placement.
         PlannedCell cell = farmBlueprint == null ? null : farmBlueprint.cellAt(soilPos);
@@ -1850,7 +1855,7 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
 
     private BlockPos townstead$findWorkAnchor(ServerLevel level, VillagerEntityMCA villager) {
         if (farmAnchor != null
-                && level.getBlockState(farmAnchor).getBlock() instanceof ComposterBlock
+                && HarvestWorkIndex.isComposter(level.getBlockState(farmAnchor))
                 && townstead$hasPendingWork(level, villager, farmAnchor)) {
             return farmAnchor;
         }
@@ -1865,11 +1870,11 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
         // nearest — often a village-generated one with no post — and the farmer falsely requests
         // a Field Post he already has.
         boolean anyCovered = excludeAnchor != null
-                && level.getBlockState(excludeAnchor).getBlock() instanceof ComposterBlock
+                && HarvestWorkIndex.isComposter(level.getBlockState(excludeAnchor))
                 && townstead$isPostCovered(level, excludeAnchor);
         if (!anyCovered) {
             for (BlockPos composter : composters) {
-                if (level.getBlockState(composter).getBlock() instanceof ComposterBlock
+                if (HarvestWorkIndex.isComposter(level.getBlockState(composter))
                         && townstead$isPostCovered(level, composter)) {
                     anyCovered = true;
                     break;
@@ -1881,7 +1886,7 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
             if (excludeAnchor != null && excludeAnchor.equals(composter)) {
                 continue;
             }
-            if (!(level.getBlockState(composter).getBlock() instanceof ComposterBlock)) {
+            if (!(HarvestWorkIndex.isComposter(level.getBlockState(composter)))) {
                 continue;
             }
             if (anyCovered && !townstead$isPostCovered(level, composter)) {
@@ -1895,7 +1900,7 @@ public class HarvestWorkTask extends Behavior<VillagerEntityMCA> implements Work
             }
         }
         if (excludeAnchor != null
-                && level.getBlockState(excludeAnchor).getBlock() instanceof ComposterBlock
+                && HarvestWorkIndex.isComposter(level.getBlockState(excludeAnchor))
                 && (!anyCovered || townstead$isPostCovered(level, excludeAnchor))) {
             return excludeAnchor;
         }

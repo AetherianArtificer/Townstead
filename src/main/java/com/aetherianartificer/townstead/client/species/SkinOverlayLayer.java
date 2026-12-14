@@ -10,7 +10,6 @@ import com.aetherianartificer.townstead.root.gene.AllelePayload;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.conczin.mca.client.render.layer.VillagerLayer;
 //? if neoforge {
-import com.aetherianartificer.townstead.compat.mca.McaClientCompat;
 import net.conczin.mca.client.model.MCAModelGeometry;
 import net.conczin.mca.client.model.VillagerOverlayModel;
 import net.conczin.mca.client.render.VillagerLikeEntityMCARenderer;
@@ -68,19 +67,14 @@ public class SkinOverlayLayer<T extends LivingEntity> extends VillagerLayer<T> {
     }
 
     @Override
-    protected void configureModel(T entity) {
-        VillagerLike<?> villager = McaClientCompat.villager(entity);
-        if (villager != null) model.applyMorphology(villager);
-    }
-
-    @Override
     protected boolean isTranslucent() {
         return true;
     }
 
     @Override
-    protected void renderFinal(PoseStack transform, MultiBufferSource provider, int light, T entity,
-                               float tickDelta, Visibility visibility) {
+    protected void renderLayer(PoseStack transform, MultiBufferSource provider, int light, T entity,
+                               VillagerLike<?> appearance, float tickDelta, Visibility visibility) {
+        model.applyMorphology(appearance);
         int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0);
         // Fade with the body under it (pheno:opacity, invisibility), so marks don't float solid on a ghost.
         float fade = InvisFade.alpha(entity, tickDelta);
@@ -90,7 +84,7 @@ public class SkinOverlayLayer<T extends LivingEntity> extends VillagerLayer<T> {
             Material material = materialFor(entity, gene);
             if (material == null) continue;
             if (gene.skinOverlayGlow()) {
-                if (visibility.visible()) drawGlow(transform, provider, material.texture(), material.color());
+                if (visibility == Visibility.VISIBLE) drawGlow(transform, provider, material.texture(), material.color());
                 continue;
             }
             renderModel(transform, provider, light,

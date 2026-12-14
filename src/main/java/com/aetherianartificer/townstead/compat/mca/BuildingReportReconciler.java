@@ -31,27 +31,55 @@ public final class BuildingReportReconciler {
 
     private static final int NEAR_MISS_RANGE = 24;
 
+    /** As {@link #reconcile(ServerLevel, ServerPlayer, Village, Logger)}, for the room at {@code source}. */
+    public static void reconcileNearest(ServerPlayer player, BlockPos source, Logger log) {
+        ServerLevel level = player.serverLevel();
+        VillageManager.get(level).findNearestVillage(source, Village.MERGE_MARGIN).ifPresent(village ->
+                reconcile(level, player, source, village, log));
+    }
+
     public static void reconcile(ServerLevel level, ServerPlayer player, Village village, Logger log) {
+        reconcile(level, player, player.blockPosition(), village, log);
+    }
+
+    private static void reconcile(ServerLevel level, ServerPlayer player, BlockPos source, Village village, Logger log) {
+        reconcile(level, player, source, village, log, true);
+    }
+
+    /** After a village refresh, which has just judged the open-air records itself. */
+    public static void reconcileAfterRefresh(ServerLevel level, ServerPlayer player, Village village, Logger log) {
+        reconcile(level, player, player.blockPosition(), village, log, false);
+    }
+
+    private static void reconcile(ServerLevel level, ServerPlayer player, BlockPos source, Village village, Logger log,
+                                  boolean recheckSites) {
         // The reporting player is who a resulting deed (a building raised, a spirit tier reached) belongs to.
         List<BuildingChecks.Failure> failures = new java.util.ArrayList<>();
         com.aetherianartificer.townstead.compat.otectus.ReputationDeeds.withReporter(player,
-                () -> failures.addAll(reconcile(level, player.blockPosition(), village, log)));
+                () -> failures.addAll(reconcile(level, source, village, log, recheckSites)));
         // Tell the reporter why a room nearby is not the building its furniture suggests.
         for (BuildingChecks.Failure failure : failures) {
-            if (failure.center().closerThan(player.blockPosition(), NEAR_MISS_RANGE)) {
+            if (failure.center().closerThan(source, NEAR_MISS_RANGE)) {
                 player.displayClientMessage(failure.message(), false);
             }
         }
     }
 
     public static List<BuildingChecks.Failure> reconcile(ServerLevel level, BlockPos source, Village village, Logger log) {
+        return reconcile(level, source, village, log, true);
+    }
+
+    public static List<BuildingChecks.Failure> reconcile(ServerLevel level, BlockPos source, Village village, Logger log,
+                                                         boolean recheckSites) {
         com.aetherianartificer.townstead.politics.state.PoliticalVillageBootstrap.ensure(level, village);
         // Floor-system v2 never validates external buildings, so demolished landings/pens
         // are cleaned up here, at report time with the village's chunks loaded.
         com.aetherianartificer.townstead.village.VillageSanitizer.sweepDemolishedSynthetics(level, village);
         // Before anything reads them: a record that still has some of its blocks may no longer
         // be the building it says it is.
-        com.aetherianartificer.townstead.recognition.OptionalBuildingRecognition.recheckVillage(level, village);
+        if (recheckSites) {
+            com.aetherianartificer.townstead.recognition.OptionalBuildingRecognition.recheckVillage(level, village);
+        }
         List<BuildingChecks.Failure> failures = BuildingTierReconciler.reconcileVillage(village, level);
         DockLocationIndex.rebuildVillage(level, village);
         BuildingRecognitionTracker.reconcile(level, village);

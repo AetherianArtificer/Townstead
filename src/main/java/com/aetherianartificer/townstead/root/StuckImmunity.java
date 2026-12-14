@@ -26,7 +26,7 @@ public final class StuckImmunity {
         for (StuckImmunityGeneType.Instance immunity :
                 ExpressedGenes.instancesOf(entity, StuckImmunityGeneType.Instance.class)) {
             for (ResourceLocation blockId : immunity.blocks()) {
-                if (state.is(BuiltInRegistries.BLOCK.get(blockId))) return true;
+                if (BuiltInRegistries.BLOCK.getOptional(blockId).map(state::is).orElse(false)) return true;
             }
         }
         return false;

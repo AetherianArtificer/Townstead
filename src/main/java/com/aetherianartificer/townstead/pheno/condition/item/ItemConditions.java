@@ -82,7 +82,7 @@ public final class ItemConditions {
                 }
                 ResourceLocation id = DataPackLang.parseId(GsonHelper.getAsString(json, "item", ""));
                 if (id == null) return null;
-                return (level, stack) -> stack.is(BuiltInRegistries.ITEM.get(id));
+                return (level, stack) -> BuiltInRegistries.ITEM.getOptional(id).map(stack::is).orElse(false);
             }
             case "food":
                 return (level, stack) -> {

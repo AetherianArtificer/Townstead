@@ -244,7 +244,14 @@ public final class BuildingPinService {
             return null;
         }
         //?} else {
-        /*return null;
+        /*// The same strict scan the Blueprint's add-building action runs on this MCA.
+        try {
+            Building building = new Building(origin, true);
+            return building.validateBuilding(level, new java.util.HashSet<>()) == Building.validationResult.SUCCESS
+                    ? building : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
         *///?}
     }
 

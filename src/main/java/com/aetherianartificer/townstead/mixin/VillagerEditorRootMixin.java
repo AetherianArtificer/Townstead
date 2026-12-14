@@ -490,7 +490,7 @@ public abstract class VillagerEditorRootMixin extends Screen {
         }
 
         if (com.aetherianartificer.townstead.client.gui.aspect.AspectPage.PAGE.equals(page)) {
-            com.aetherianartificer.townstead.client.gui.aspect.AspectPage.build(townstead$target,
+            com.aetherianartificer.townstead.client.gui.aspect.AspectPage.build(townstead$target, villager.getId(),
                     this.width / 2, this.height / 2 - 80, 175, 185, widget -> addRenderableWidget(widget), () -> {
                         if (Minecraft.getInstance().screen == (Object) this
                                 && com.aetherianartificer.townstead.client.gui.aspect.AspectPage.PAGE.equals(this.page)) {

@@ -62,7 +62,11 @@ public final class BodyScale {
         float scale = 1f;
         boolean reach = false, speed = false;
         if (entity.level().isClientSide) {
-            for (String geneId : com.aetherianartificer.townstead.client.root.RootClientStore.expressedGenes(entity)) {
+            // Size is physics, so a player's genes count in every model mode, as on the server.
+            var genes = entity instanceof net.minecraft.world.entity.player.Player
+                    ? com.aetherianartificer.townstead.client.root.RootClientStore.behaviorGenes(entity.getId())
+                    : com.aetherianartificer.townstead.client.root.RootClientStore.expressedGenes(entity);
+            for (String geneId : genes) {
                 GeneCatalogEntry gene = com.aetherianartificer.townstead.client.root.RootCatalogClient.gene(geneId);
                 if (gene != null && gene.isBodyScale()) scale *= gene.bodyScale();
             }

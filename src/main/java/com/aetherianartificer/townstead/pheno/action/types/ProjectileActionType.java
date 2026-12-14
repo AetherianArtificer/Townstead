@@ -56,7 +56,8 @@ public final class ProjectileActionType implements ActionType {
             ParticleOptions trail = particle(trailId);
             LivingEntity shooter = ctx.entity();
             if (!(shooter.level() instanceof ServerLevel level)) return;
-            Item item = itemId == null ? Items.SNOWBALL : BuiltInRegistries.ITEM.get(itemId);
+            Item item = itemId == null ? Items.SNOWBALL : BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
+            if (item == null) return;
             ItemStack carried = new ItemStack(item);
             if (!lookId.isEmpty()) com.aetherianartificer.townstead.pheno.combat.ProjectileLooks.mark(carried, lookId);
             ActionProjectile shot = new ActionProjectile(level, shooter, carried, gravity, damage, knockback,

@@ -270,7 +270,7 @@ public final class Heredity {
             return new Parent(life.rootId(), life.heritage(), life.genotype());
         }
         if (entity instanceof Player player) {
-            ResourceLocation rootId = ResourceLocation.tryParse(PlayerRoot.getRootId(player));
+            ResourceLocation rootId = PlayerRoot.rootLocation(player);
             if (rootId == null) rootId = RootRegistry.DEFAULT_ID;
             return new Parent(rootId.toString(), RootRegistry.seedHeritage(rootId),
                     PlayerRoot.getOrSeedGenotype(player, random));

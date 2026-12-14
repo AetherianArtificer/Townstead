@@ -41,6 +41,35 @@ public final class AspectPicks {
         return out;
     }
 
+    /**
+     * The forms {@code aspect} can be previewed in on {@code target}: every state tier with a rig
+     * whose texture placeholders are all filled by the aspect's own looks, such as a werewolf's beast
+     * form, which takes its coat, eyes and glow.
+     */
+    public static List<AspectS2CPayload.Preview> previews(
+            LivingEntity target, EntityStateDefinition aspect) {
+        java.util.Map<ResourceLocation, String> optionByState = new java.util.HashMap<>();
+        for (EntityStateDefinition.Option option : aspect.aspect().options()) optionByState.put(option.state(), option.id());
+        List<AspectS2CPayload.Preview> out = new ArrayList<>();
+        if (optionByState.isEmpty()) return out;
+        for (EntityStateDefinition definition : EntityStates.definitions().values()) {
+            if (!EntityStates.supports(target, definition.id())) continue;
+            for (EntityStateDefinition.Tier tier : definition.tiers()) {
+                if (tier.rig().isEmpty() || tier.variants().isEmpty()) continue;
+                java.util.Map<String, String> variants = new java.util.LinkedHashMap<>();
+                for (var variant : tier.variants().entrySet()) {
+                    String option = optionByState.get(variant.getValue());
+                    if (option == null) break;
+                    variants.put(variant.getKey(), option);
+                }
+                if (variants.size() == tier.variants().size()) {
+                    out.add(new AspectS2CPayload.Preview(tier.id(), tier.rig(), java.util.Map.copyOf(variants)));
+                }
+            }
+        }
+        return out;
+    }
+
     /** The pickable aspect {@code entity} carries now, or null for none. */
     public static @Nullable ResourceLocation current(LivingEntity entity) {
         for (EntityStateDefinition definition : pickable()) {

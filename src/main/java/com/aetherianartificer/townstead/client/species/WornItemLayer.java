@@ -52,6 +52,10 @@ public class WornItemLayer<T extends LivingEntity, M extends HumanoidModel<T>> e
     private static final float BLOCK_MODEL_WORN_SCALE = 1.05f;
     private static final float BLOCK_MODEL_WORN_LIFT = -0.06f;
     private static final float BLOCK_MODEL_WORN_STANDOFF = 0.0625f;
+    /** A banner cape: half-size flag (10 by 20 pixels) hung just behind the back. */
+    private static final float BANNER_CAPE_SCALE = 0.5f;
+    private static final float BANNER_CAPE_DROP = 0.0f;
+    private static final float BANNER_CAPE_STANDOFF = 1.55f;
 
     public WornItemLayer(RenderLayerParent<T, M> parent) {
         super(parent);
@@ -76,7 +80,14 @@ public class WornItemLayer<T extends LivingEntity, M extends HumanoidModel<T>> e
                 renderWearable(wearable, stack, pose, buffers, light, entity);
             } else if (seatOrphans && !CuriosClientCompat.hasRenderer(stack) && !GraftedWearableLayers.claims(stack)) {
                 CurioItemSeat seat = CurioItemSeat.forSlot(slotId);
-                if (seat != null) renderSeatedItem(slotId, seat, stack, pose, buffers, light, entity);
+                if (seat == null) return;
+                // A banner is worn as a cape or a hat, as a player wears one; its own block model is a whole standing banner.
+                if (stack.getItem() instanceof net.minecraft.world.item.BannerItem) {
+                    if (seat.channel().equals("head")) renderCosmeticHead(stack, pose, buffers, light, entity, limbSwing);
+                    else renderBannerCape(slotId, stack, pose, buffers, light, entity);
+                    return;
+                }
+                renderSeatedItem(slotId, seat, stack, pose, buffers, light, entity);
             }
         });
 
@@ -201,6 +212,27 @@ public class WornItemLayer<T extends LivingEntity, M extends HumanoidModel<T>> e
             itemRenderer.renderStatic(stack, ItemDisplayContext.FIXED, light,
                     OverlayTexture.NO_OVERLAY, pose, buffers, entity.level(), entity.getId());
         }
+        pose.popPose();
+    }
+
+    /** The banner's flag hung flat from the shoulders down the back, its design facing out. */
+    private void renderBannerCape(String slotId, ItemStack stack, PoseStack pose, MultiBufferSource buffers,
+                                  int light, T entity) {
+        ModelPart bone = boneFor("body");
+        RigDefinition.Adjust delta = rigDelta(entity, "body", itemId(stack), "slot:" + slotId);
+        pose.pushPose();
+        bone.translateAndRotate(pose);
+        if (delta != null) {
+            pose.translate(delta.offset()[0] / 16f, delta.offset()[1] / 16f, delta.offset()[2] / 16f);
+            if (delta.rotation()[2] != 0f) pose.mulPose(Axis.ZP.rotationDegrees(delta.rotation()[2]));
+            if (delta.rotation()[1] != 0f) pose.mulPose(Axis.YP.rotationDegrees(delta.rotation()[1]));
+            if (delta.rotation()[0] != 0f) pose.mulPose(Axis.XP.rotationDegrees(delta.rotation()[0]));
+            pose.scale(delta.scale() * delta.scaleAxes()[0], delta.scale() * delta.scaleAxes()[1], delta.scale() * delta.scaleAxes()[2]);
+        }
+        pose.translate(0f, BANNER_CAPE_DROP / 16f, BANNER_CAPE_STANDOFF / 16f);
+        pose.mulPose(Axis.YP.rotationDegrees(180f));
+        pose.scale(BANNER_CAPE_SCALE, BANNER_CAPE_SCALE, BANNER_CAPE_SCALE);
+        com.aetherianartificer.townstead.client.render.BannerCloth.render(stack, pose, buffers, light, OverlayTexture.NO_OVERLAY);
         pose.popPose();
     }
 

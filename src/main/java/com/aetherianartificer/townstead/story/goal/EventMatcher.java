@@ -25,7 +25,8 @@ import java.util.UUID;
  * A range can also name another field: {@code {"above": "tierBefore"}} or {@code {"below": ..}}.
  * On an event with a person but no village field, {@code village} is that person's village: their
  * home, else where they stand. An optional Pheno {@code condition} is also tested on the entity in
- * field {@code entity}.
+ * field {@code entity}, read at the block in field {@code at} when one is named; an event whose
+ * {@code at} field is empty does not match.
  */
 final class EventMatcher {
     /** {@code villageOf}: the accessor reads a person and the test is on their village. */
@@ -34,16 +35,23 @@ final class EventMatcher {
     private final List<FieldTest> tests;
     private final @Nullable Method entity;
     private final @Nullable Condition condition;
+    private final @Nullable Method at;
 
-    private EventMatcher(List<FieldTest> tests, @Nullable Method entity, @Nullable Condition condition) {
+    private EventMatcher(List<FieldTest> tests, @Nullable Method entity, @Nullable Condition condition, @Nullable Method at) {
         this.tests = tests;
         this.entity = entity;
         this.condition = condition;
+        this.at = at;
     }
 
     /** Builds a matcher, or throws with a message naming the fields the event has. */
     static EventMatcher parse(Class<?> event, @Nullable JsonObject where, @Nullable String entityField,
                               @Nullable Condition condition) {
+        return parse(event, where, entityField, condition, null);
+    }
+
+    static EventMatcher parse(Class<?> event, @Nullable JsonObject where, @Nullable String entityField,
+                              @Nullable Condition condition, @Nullable String atField) {
         Map<String, Method> fields = new LinkedHashMap<>();
         for (RecordComponent component : event.getRecordComponents()) fields.put(component.getName(), component.getAccessor());
         List<FieldTest> tests = new ArrayList<>();
@@ -73,7 +81,13 @@ final class EventMatcher {
             entity = fields.get(entityField);
             if (entity == null) throw new IllegalArgumentException(unknown(entityField, event, fields));
         }
-        return new EventMatcher(List.copyOf(tests), entity, condition);
+        Method at = null;
+        if (atField != null) {
+            if (condition == null) throw new IllegalArgumentException("\"at\" needs a \"condition\" to test there");
+            at = fields.get(atField);
+            if (at == null) throw new IllegalArgumentException(unknown(atField, event, fields));
+        }
+        return new EventMatcher(List.copyOf(tests), entity, condition, at);
     }
 
     /** The event's first person field, such as {@code worker}, or null when it has none. */
@@ -100,7 +114,12 @@ final class EventMatcher {
         if (condition != null && entity != null) {
             Object value = unwrap(read(entity, event));
             if (!(value instanceof LivingEntity living)) return false;
-            return condition.test(new ConditionContext(living, ctx.player()));
+            ConditionContext context = new ConditionContext(living, ctx.player());
+            if (at != null) {
+                if (!(unwrap(read(at, event)) instanceof net.minecraft.core.BlockPos pos)) return false;
+                context = context.at(pos);
+            }
+            return condition.test(context);
         }
         return true;
     }

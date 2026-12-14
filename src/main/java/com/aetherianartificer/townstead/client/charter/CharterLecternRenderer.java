@@ -7,20 +7,12 @@ import com.aetherianartificer.townstead.politics.heraldry.EmblemRecipe;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.blockentity.BannerRenderer;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
@@ -55,7 +47,6 @@ public final class CharterLecternRenderer {
      */
     private static final float CLOTH_SCALE = 0.288F;
 
-    private static @Nullable ModelPart cloth;
     private static String clothKey = "";
     private static @Nullable ItemStack clothStack;
 
@@ -117,17 +108,7 @@ public final class CharterLecternRenderer {
         pose.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
         pose.translate(0.0F, 0.0F, 0.47F);
         pose.scale(CLOTH_SCALE, -CLOTH_SCALE, -CLOTH_SCALE);
-        //? if >=1.21 {
-        var patterns = banner.getOrDefault(net.minecraft.core.component.DataComponents.BANNER_PATTERNS,
-                net.minecraft.world.level.block.entity.BannerPatternLayers.EMPTY);
-        DyeColor base = banner.getItem() instanceof net.minecraft.world.item.BannerItem item ? item.getColor() : DyeColor.WHITE;
-        BannerRenderer.renderPatterns(pose, buffers, light, overlay, cloth(), ModelBakery.BANNER_BASE, true, base, patterns);
-        //?} else {
-        /*DyeColor base = banner.getItem() instanceof net.minecraft.world.item.BannerItem item ? item.getColor() : DyeColor.WHITE;
-        var patterns = net.minecraft.world.level.block.entity.BannerBlockEntity.createPatterns(base,
-                net.minecraft.world.level.block.entity.BannerBlockEntity.getItemPatterns(banner));
-        BannerRenderer.renderPatterns(pose, buffers, light, overlay, cloth(), ModelBakery.BANNER_BASE, true, patterns);
-        *///?}
+        com.aetherianartificer.townstead.client.render.BannerCloth.render(banner, pose, buffers, light, overlay);
         pose.popPose();
     }
 
@@ -142,16 +123,5 @@ public final class CharterLecternRenderer {
         clothKey = key;
         clothStack = stack;
         return stack;
-    }
-
-    /** The banner's flag, as the vanilla banner model lays it out on its texture. */
-    private static ModelPart cloth() {
-        if (cloth == null) {
-            MeshDefinition mesh = new MeshDefinition();
-            mesh.getRoot().addOrReplaceChild("flag", CubeListBuilder.create().texOffs(0, 0).addBox(-10.0F, 0.0F, -2.0F, 20.0F, 40.0F, 1.0F),
-                    PartPose.ZERO);
-            cloth = LayerDefinition.create(mesh, 64, 64).bakeRoot().getChild("flag");
-        }
-        return cloth;
     }
 }

@@ -82,6 +82,23 @@ class GoalsTest {
     }
 
     @Test
+    void eventConditionsCanBeReadAtAPositionField() {
+        com.aetherianartificer.townstead.pheno.condition.ConditionTypes.register(
+                new com.aetherianartificer.townstead.pheno.condition.types.ConstantConditionType());
+        Goals.Parsed ok = Goals.build(json("""
+                { "text": "t", "event": "townstead:work_completed", "entity": "worker", "at": "pos",
+                  "condition": { "type": "pheno:constant", "value": true } }
+                """), List.of());
+        assertNotNull(ok.goal(), ok.error());
+        Goals.Parsed bad = Goals.build(json("""
+                { "text": "t", "event": "townstead:work_completed", "entity": "worker", "at": "spot",
+                  "condition": { "type": "pheno:constant", "value": true } }
+                """), List.of());
+        assertNull(bad.goal());
+        assertTrue(bad.error().contains("no field 'spot'"), bad.error());
+    }
+
+    @Test
     void seasonsGoalsNeedACondition() {
         Goals.Parsed parsed = Goals.build(json("{ \"text\": \"t\", \"seasons\": 4 }"), List.of());
         assertNull(parsed.goal());

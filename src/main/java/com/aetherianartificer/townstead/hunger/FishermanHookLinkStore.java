@@ -10,9 +10,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * FishermanHookLinkPayload. FishermanLineRenderer reads this each frame to know
  * which villager should be the line's origin for each active hook.
  *
- * Entries are not explicitly cleaned up on hook despawn: the renderer simply
- * skips ids that no longer resolve to a live entity, and the next hook takes
- * a new id. On disconnect, clear() wipes the whole map.
+ * The server refreshes a link about once a second while its hook is out and
+ * sends an unlink when it reels in. A player out of range then misses the
+ * unlink, so a link not refreshed for {@link #STALE_MILLIS} is dropped. On
+ * disconnect, clear() wipes the whole map.
  */
 public final class FishermanHookLinkStore {
     private static final Map<Integer, Integer> HOOK_TO_VILLAGER = new ConcurrentHashMap<>();
@@ -26,6 +27,8 @@ public final class FishermanHookLinkStore {
      * link entry never gets cleaned up after the reel.
      */
     private static final Set<Integer> CONFIRMED = ConcurrentHashMap.newKeySet();
+    private static final Map<Integer, Long> LAST_HEARD = new ConcurrentHashMap<>();
+    private static final long STALE_MILLIS = 10_000L;
 
     private FishermanHookLinkStore() {}
 
@@ -40,7 +43,9 @@ public final class FishermanHookLinkStore {
                 hookId != hookEntityId && !HOOK_TO_VILLAGER.containsKey(hookId));
         CONFIRMED.removeIf(hookId ->
                 hookId != hookEntityId && !HOOK_TO_VILLAGER.containsKey(hookId));
+        LAST_HEARD.keySet().removeIf(hookId -> !HOOK_TO_VILLAGER.containsKey(hookId));
         HOOK_TO_VILLAGER.put(hookEntityId, villagerEntityId);
+        LAST_HEARD.put(hookEntityId, System.currentTimeMillis());
     }
 
     public static void link(int hookEntityId, int villagerEntityId, double x, double y, double z) {
@@ -61,6 +66,7 @@ public final class FishermanHookLinkStore {
         HOOK_TO_VILLAGER.remove(hookEntityId);
         HOOK_POSITIONS.remove(hookEntityId);
         CONFIRMED.remove(hookEntityId);
+        LAST_HEARD.remove(hookEntityId);
     }
 
     public static Integer villagerFor(int hookEntityId) {
@@ -68,6 +74,12 @@ public final class FishermanHookLinkStore {
     }
 
     public static Map<Integer, Integer> snapshot() {
+        if (!LAST_HEARD.isEmpty()) {
+            long cutoff = System.currentTimeMillis() - STALE_MILLIS;
+            for (Map.Entry<Integer, Long> heard : LAST_HEARD.entrySet()) {
+                if (heard.getValue() < cutoff) unlink(heard.getKey());
+            }
+        }
         return Collections.unmodifiableMap(HOOK_TO_VILLAGER);
     }
 
@@ -93,6 +105,7 @@ public final class FishermanHookLinkStore {
         HOOK_TO_VILLAGER.clear();
         HOOK_POSITIONS.clear();
         CONFIRMED.clear();
+        LAST_HEARD.clear();
     }
 
     public record SyncedHook(

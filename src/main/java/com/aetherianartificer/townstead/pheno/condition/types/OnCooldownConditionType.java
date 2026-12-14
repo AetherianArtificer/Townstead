@@ -30,7 +30,7 @@ public final class OnCooldownConditionType implements ConditionType {
     public Condition parse(JsonObject json) {
         ResourceLocation id = DataPackLang.parseId(GsonHelper.getAsString(json, "item", ""));
         if (id == null) return null;
-        Item item = BuiltInRegistries.ITEM.get(id);
-        return ctx -> ctx.entity() instanceof Player player && player.getCooldowns().isOnCooldown(item);
+        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        return ctx -> item != null && ctx.entity() instanceof Player player && player.getCooldowns().isOnCooldown(item);
     }
 }

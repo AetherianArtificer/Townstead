@@ -29,7 +29,7 @@ public final class SpawnEntityBlockActionType implements BlockActionType {
         ResourceLocation id = DataPackLang.parseId(GsonHelper.getAsString(json, "entity", ""));
         if (id == null) return null;
         return ctx -> {
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(id);
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
             if (type == null) return;
             Entity entity = type.create(ctx.level());
             if (entity == null) return;

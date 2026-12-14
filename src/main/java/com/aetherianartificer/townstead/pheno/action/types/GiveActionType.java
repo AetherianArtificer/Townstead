@@ -33,7 +33,7 @@ public final class GiveActionType implements ActionType {
         int count = Math.max(1, GsonHelper.getAsInt(json, "count", 1));
         return ctx -> {
             if (!(ctx.entity() instanceof Player player)) return;
-            Item item = BuiltInRegistries.ITEM.get(id);
+            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item == null) return;
             ItemStack stack = new ItemStack(item, count);
             if (!player.addItem(stack)) player.drop(stack, false);

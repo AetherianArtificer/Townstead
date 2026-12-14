@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Server to client: the aspects {@code entityId} can be, each with its looks (a werewolf's coat) as
@@ -23,8 +24,11 @@ public record AspectS2CPayload(int entityId, List<Choice> options, String curren
 /*public record AspectS2CPayload(int entityId, List<Choice> options, String current, String locked, boolean styleAllowed) {
 *///?}
 
-    /** One aspect on offer and its looks. */
-    public record Choice(String id, List<Look> looks) {}
+    /** One aspect on offer, its looks, and the forms the page can preview it in. */
+    public record Choice(String id, List<Look> looks, List<Preview> previews) {}
+
+    /** A form of the aspect to preview: its tier id, its rig, and which look fills each texture placeholder. */
+    public record Preview(String id, String rig, Map<String, String> variants) {}
 
     /** One look of an aspect: its option id, how many there are, and the one shown now. */
     public record Look(String id, int count, int value) {}
@@ -61,6 +65,16 @@ public record AspectS2CPayload(int entityId, List<Choice> options, String curren
                 buf.writeVarInt(look.count());
                 buf.writeVarInt(look.value());
             }
+            buf.writeVarInt(choice.previews().size());
+            for (Preview preview : choice.previews()) {
+                buf.writeUtf(preview.id(), 64);
+                buf.writeUtf(preview.rig(), 256);
+                buf.writeVarInt(preview.variants().size());
+                for (Map.Entry<String, String> variant : preview.variants().entrySet()) {
+                    buf.writeUtf(variant.getKey(), 64);
+                    buf.writeUtf(variant.getValue(), 64);
+                }
+            }
         }
         buf.writeUtf(current, 256);
         buf.writeUtf(locked, 256);
@@ -76,7 +90,17 @@ public record AspectS2CPayload(int entityId, List<Choice> options, String curren
             int lookCount = Math.min(buf.readVarInt(), 16);
             List<Look> looks = new ArrayList<>(lookCount);
             for (int j = 0; j < lookCount; j++) looks.add(new Look(buf.readUtf(64), buf.readVarInt(), buf.readVarInt()));
-            options.add(new Choice(choiceId, List.copyOf(looks)));
+            int previewCount = Math.min(buf.readVarInt(), 16);
+            List<Preview> previews = new ArrayList<>(previewCount);
+            for (int j = 0; j < previewCount; j++) {
+                String previewId = buf.readUtf(64);
+                String rig = buf.readUtf(256);
+                int variantCount = Math.min(buf.readVarInt(), 16);
+                Map<String, String> variants = new java.util.LinkedHashMap<>();
+                for (int k = 0; k < variantCount; k++) variants.put(buf.readUtf(64), buf.readUtf(64));
+                previews.add(new Preview(previewId, rig, Map.copyOf(variants)));
+            }
+            options.add(new Choice(choiceId, List.copyOf(looks), List.copyOf(previews)));
         }
         String current = buf.readUtf(256);
         String locked = buf.readUtf(256);

@@ -58,7 +58,9 @@ public abstract class ConfirmBuildingPolymorphMessageMixin {
     private void townstead$reconcileAfterPolymorphCommit(ServerPlayer player, CallbackInfo ci) {
         BlockPos source = townstead$source();
         if (source == null) return;
-        BuildingReportReconciler.reconcileNearest(player.serverLevel(), source, TOWNSTEAD$LOG);
+        // With the player, so a chosen type that fails its checks (a Town Hall with no Council
+        // Table) says why the room became a plain building.
+        BuildingReportReconciler.reconcileNearest(player, source, TOWNSTEAD$LOG);
     }
 
     @Unique

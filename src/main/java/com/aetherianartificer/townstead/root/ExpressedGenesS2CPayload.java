@@ -130,7 +130,7 @@ public record ExpressedGenesS2CPayload(int entityId, List<String> genes, boolean
             if (life.hasHeritage()) heritage = life.heritage();
             rootId = ResourceLocation.tryParse(life.rootId());
         } else if (entity instanceof Player player) {
-            rootId = ResourceLocation.tryParse(PlayerRoot.getRootId(player));
+            rootId = PlayerRoot.rootLocation(player);
             heritage = PlayerRoot.getHeritage(player);
         }
         return of(entityId, com.aetherianartificer.townstead.root.gene.GeneExpression.activeAlleles(entity), heritage, rootId);

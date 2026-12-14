@@ -46,8 +46,8 @@ public final class TakeFromContainersActionType implements ActionType {
         if (json.has("item")) {
             ResourceLocation id = ResourceLocation.tryParse(GsonHelper.getAsString(json, "item", ""));
             if (id == null) return null;
-            Item item = BuiltInRegistries.ITEM.get(id);
-            matches = stack -> stack.is(item);
+            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            matches = stack -> item != null && stack.is(item);
         } else if (json.has("tag")) {
             ResourceLocation id = ResourceLocation.tryParse(GsonHelper.getAsString(json, "tag", "").replace("#", ""));
             if (id == null) return null;

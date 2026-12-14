@@ -627,6 +627,7 @@ public class Townstead {
             com.aetherianartificer.townstead.pheno.seek.Seeks.tick(e.getServer());
             com.aetherianartificer.townstead.politics.charter.CharterMemberships.tick(e.getServer());
             com.aetherianartificer.townstead.compat.vampirism.VampireTotemWatch.tick(e.getServer());
+            com.aetherianartificer.townstead.hunger.FishermanWorkTask.sweepUntendedHooks(e.getServer());
             com.aetherianartificer.townstead.ritual.RitualService.tick(e.getServer());
             com.aetherianartificer.townstead.politics.order.Recruiting.tick(e.getServer());
             com.aetherianartificer.townstead.journey.Journeys.tick(e.getServer());
@@ -1125,6 +1126,11 @@ public class Townstead {
             if (com.aetherianartificer.townstead.compat.ModCompat.isLoaded("vampirism"))
                 com.aetherianartificer.townstead.compat.vampirism.ConvertedVillagers.onJoin(e.getEntity());
         });
+        // After the Werewolves mod's own join handler, which marks villagers in its towns.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
+            if (com.aetherianartificer.townstead.compat.ModCompat.isLoaded("werewolves"))
+                com.aetherianartificer.townstead.compat.werewolves.WerewolfVillagers.clearForeignMark(e.getEntity());
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.TagsUpdatedEvent e) -> {
             if (e.getUpdateCause() == net.neoforged.neoforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
                 com.aetherianartificer.townstead.rest.HomePoints.refresh();
@@ -1396,6 +1402,7 @@ public class Townstead {
             com.aetherianartificer.townstead.pheno.seek.Seeks.tick(e.getServer());
             com.aetherianartificer.townstead.politics.charter.CharterMemberships.tick(e.getServer());
             com.aetherianartificer.townstead.compat.vampirism.VampireTotemWatch.tick(e.getServer());
+            com.aetherianartificer.townstead.hunger.FishermanWorkTask.sweepUntendedHooks(e.getServer());
             com.aetherianartificer.townstead.ritual.RitualService.tick(e.getServer());
             com.aetherianartificer.townstead.politics.order.Recruiting.tick(e.getServer());
             com.aetherianartificer.townstead.journey.Journeys.tick(e.getServer());
@@ -1911,6 +1918,11 @@ public class Townstead {
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.EntityJoinLevelEvent e) -> {
             if (com.aetherianartificer.townstead.compat.ModCompat.isLoaded("vampirism"))
                 com.aetherianartificer.townstead.compat.vampirism.ConvertedVillagers.onJoin(e.getEntity());
+        });
+        // After the Werewolves mod's own join handler, which marks villagers in its towns.
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, (net.minecraftforge.event.entity.EntityJoinLevelEvent e) -> {
+            if (com.aetherianartificer.townstead.compat.ModCompat.isLoaded("werewolves"))
+                com.aetherianartificer.townstead.compat.werewolves.WerewolfVillagers.clearForeignMark(e.getEntity());
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TagsUpdatedEvent e) -> {
             if (e.getUpdateCause() == net.minecraftforge.event.TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
@@ -5919,6 +5931,12 @@ public class Townstead {
         townstead$clearProfessionState(villager);
 
         ProfessionTradeLedger.activate(villager, newProf);
+        // A manual pick is a new hire: it leaves its old seat and starts junior in the new career,
+        // so it never outranks the worker already seated there.
+        com.aetherianartificer.townstead.profession.ProfessionSites.seatChanged(villager, false);
+        if (newProf != VillagerProfession.NONE) {
+            com.aetherianartificer.townstead.profession.ProfessionSites.seatChanged(villager, true);
+        }
 
         if (claimedJobSite != null) {
             villager.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), claimedJobSite));

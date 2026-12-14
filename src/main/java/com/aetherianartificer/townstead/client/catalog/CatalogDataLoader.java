@@ -111,6 +111,7 @@ public final class CatalogDataLoader extends SimpleJsonResourceReloadListener {
             ProfilerFiller profiler) {
         GROUPS.clear();
         MATCH_CACHE.clear();
+        SUPERSEDED = null;
         synchronized (OVERRIDES) {
             OVERRIDES.clear();
         }
@@ -723,6 +724,7 @@ public final class CatalogDataLoader extends SimpleJsonResourceReloadListener {
         GROUPS.clear();
         GROUPS.addAll(payload.groups());
         MATCH_CACHE.clear();
+        SUPERSEDED = null;
         synchronized (OVERRIDES) {
             OVERRIDES.clear();
             OVERRIDES.putAll(payload.overrides());
@@ -795,8 +797,23 @@ public final class CatalogDataLoader extends SimpleJsonResourceReloadListener {
 
     /** True when an installed provider currently replaces this fallback building type. */
     public static boolean isActiveSupersededBuildingType(String buildingType) {
-        return buildingType != null && activeSupersededBuildingTypes(availableBuildingTypeNames())
-                .contains(buildingType);
+        return buildingType != null && activeSuperseded().contains(buildingType);
+    }
+
+    private record SupersededMemo(Map<String, BuildingType> types, int stamp, Set<String> superseded) {}
+
+    /** Asked for every type of every building on each reconcile, so kept until the catalog or MCA's types change. */
+    private static volatile SupersededMemo SUPERSEDED;
+
+    private static Set<String> activeSuperseded() {
+        Map<String, BuildingType> types = BuildingTypes.getInstance().getBuildingTypes();
+        int stamp = types.size();
+        for (BuildingType type : types.values()) stamp = 31 * stamp + System.identityHashCode(type);
+        SupersededMemo memo = SUPERSEDED;
+        if (memo != null && memo.types() == types && memo.stamp() == stamp) return memo.superseded();
+        Set<String> superseded = Set.copyOf(activeSupersededBuildingTypes(availableBuildingTypeNames()));
+        SUPERSEDED = new SupersededMemo(types, stamp, superseded);
+        return superseded;
     }
 
     /**

@@ -69,7 +69,7 @@ public final class SpawnEntityActionType implements ActionType {
                 : null;
         return ctx -> {
             if (!(ctx.entity().level() instanceof ServerLevel level)) return;
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(id);
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
             if (type == null) return;
             for (int i = 0; i < count; i++) spawnOne(ctx, level, type, radius, nbt, minion, onSpawn);
         };

@@ -31,13 +31,14 @@ import java.util.Map;
  * A definition may instead provide {@code variants}, each with its own anchor and requirements,
  * so local material forms share one catalog identity. {@code supersedes} lists smaller sets this
  * one includes: when both match one anchor, this one takes it, and the smaller set comes back if
- * this one is dismantled.
+ * this one is dismantled. {@code max_anchor_group} caps how many touching blocks like the anchor
+ * there may be, so a pool of water can anchor a well and a lake cannot.
  * Spirit points apply once per built decoration, regardless of its material variant.
  */
 public record DecorationDefinition(ResourceLocation id, List<Variant> variants, int radius,
                                   @Nullable ThermalStructures.Spec thermal,
                                   @Nullable ResourceLocation icon, Map<String, Integer> spirits,
-                                  List<ResourceLocation> supersedes) {
+                                  List<ResourceLocation> supersedes, int maxAnchorGroup) {
     public DecorationDefinition { spirits = Map.copyOf(spirits); supersedes = List.copyOf(supersedes); }
 
     /** A bigger set that includes a smaller one (a Council Fire over a Hearth) takes its anchor. */
@@ -47,10 +48,13 @@ public record DecorationDefinition(ResourceLocation id, List<Variant> variants, 
     public static final String SCHEMA = "townstead:decoration/v1";
     public static final int MAX_RADIUS = 6;
 
-    public record Requirement(String raw, @Nullable ResourceLocation blockId, @Nullable TagKey<Block> tag, int count) {
+    /** {@code block} is looked up once, on first use: a registry lookup per block read stalled village scans. */
+    public record Requirement(String raw, @Nullable ResourceLocation blockId, @Nullable TagKey<Block> tag, int count,
+                              @Nullable LazyBlock block) {
         public boolean matches(BlockState state) {
             if (tag != null) return state.is(tag);
-            return blockId != null && BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(blockId);
+            Block resolved = block == null ? null : block.get();
+            return resolved != null && state.getBlock() == resolved;
         }
 
         static @Nullable Requirement parse(String selector, int count) {
@@ -58,8 +62,27 @@ public record DecorationDefinition(ResourceLocation id, List<Variant> variants, 
             boolean isTag = selector.startsWith("#");
             ResourceLocation target = ResourceLocation.tryParse(isTag ? selector.substring(1) : selector);
             if (target == null) return null;
-            return isTag ? new Requirement(selector, null, TagKey.create(Registries.BLOCK, target), count)
-                    : new Requirement(selector, target, null, count);
+            return isTag ? new Requirement(selector, null, TagKey.create(Registries.BLOCK, target), count, null)
+                    : new Requirement(selector, target, null, count, new LazyBlock(target));
+        }
+    }
+
+    /** Parsing needs no registry this way, so definitions also load in tests. */
+    public static final class LazyBlock {
+        private final ResourceLocation id;
+        private Block block;
+        private volatile boolean resolved;
+
+        LazyBlock(ResourceLocation id) {
+            this.id = id;
+        }
+
+        public @Nullable Block get() {
+            if (!resolved) {
+                block = BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
+                resolved = true;
+            }
+            return block;
         }
     }
 
@@ -88,6 +111,14 @@ public record DecorationDefinition(ResourceLocation id, List<Variant> variants, 
 
     public boolean isAnchor(BlockState state) {
         for (Variant variant : variants) if (variant.isAnchor(state)) return true;
+        return false;
+    }
+
+    /** True when the block can count toward another anchor's set. */
+    public boolean isMember(BlockState state) {
+        for (Variant variant : variants) {
+            for (Requirement requirement : variant.requires()) if (requirement.matches(state)) return true;
+        }
         return false;
     }
 
@@ -145,7 +176,9 @@ public record DecorationDefinition(ResourceLocation id, List<Variant> variants, 
                 supersedes.add(other);
             }
         }
-        return new DecorationDefinition(id, List.copyOf(variants), radius, thermal, icon, spirits, supersedes);
+        int maxAnchorGroup = Math.max(0, GsonHelper.getAsInt(json, "max_anchor_group", 0));
+        return new DecorationDefinition(id, List.copyOf(variants), radius, thermal, icon, spirits, supersedes,
+                maxAnchorGroup);
     }
 
     private static @Nullable Variant parseVariant(JsonObject json) {

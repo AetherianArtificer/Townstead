@@ -3,6 +3,7 @@ package com.aetherianartificer.townstead.client.gui.aspect;
 import com.aetherianartificer.townstead.aspect.AspectC2SPayload;
 import com.aetherianartificer.townstead.aspect.AspectS2CPayload;
 import com.aetherianartificer.townstead.client.gui.character.CharacterTabStrip;
+import com.aetherianartificer.townstead.client.state.StateFormClient;
 import com.aetherianartificer.townstead.compat.ModCompat;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -23,6 +24,8 @@ import java.util.function.Consumer;
  * The Aspects page of the villager editor and Destiny. A tab strip of None and every pickable
  * aspect picks which one the card shows; Apply makes them it. The looks of the aspect on show
  * (a werewolf's coat) wait for Apply when it is not theirs yet, and change at once when it is.
+ * An aspect with forms (a werewolf's beast) can be tried on the editor's model; that stays on
+ * this client and changes nothing.
  *
  * <p>The server holds the answer. The page keeps the last one per target and draws from it, so the
  * editor rebuilding the page never blanks it; it asks again once per opening. Every change waits
@@ -46,6 +49,10 @@ public final class AspectPage {
     private static @Nullable String shown;
     /** Looks picked for the aspect on show while it is not theirs yet, by option id. */
     private static final Map<String, Integer> staged = new HashMap<>();
+    /** The form tried on the model: 0 for as they are, else one more than its index. */
+    private static int previewForm;
+    /** The editor's model the form is tried on, or -1. */
+    private static int previewEntity = -1;
 
     private AspectPage() {}
 
@@ -75,12 +82,15 @@ public final class AspectPage {
      * Builds the page for {@code target} in the box x, y, w, h, handing each widget to {@code add}.
      * {@code redraw} rebuilds the page; it runs when an answer comes or the page changes.
      */
-    public static void build(int target, int x, int y, int w, int h, Consumer<AbstractWidget> add, Runnable redraw) {
+    public static void build(int target, int model, int x, int y, int w, int h, Consumer<AbstractWidget> add, Runnable redraw) {
         rebuild = redraw;
+        if (previewEntity != model) clearPreview();
+        previewEntity = model;
         if (askedFor == null || askedFor != target) {
             askedFor = target;
             shown = null;
             staged.clear();
+            previewForm = 0;
             send(new AspectC2SPayload(target, "", false), false);
         }
         AspectS2CPayload answer = answers.get(target);
@@ -88,6 +98,7 @@ public final class AspectPage {
         if (answer == null) {
             add.accept(new AspectCard(x, cardTop, w, y + h - cardTop,
                     Component.translatable("townstead.aspect.loading"), false, null, List.of(), null));
+            clearPreview();
             return;
         }
 
@@ -102,6 +113,7 @@ public final class AspectPage {
         CharacterTabStrip strip = new CharacterTabStrip(x, y, w, STRIP_H, entries, showing, id -> {
             shown = id;
             staged.clear();
+            previewForm = 0;
             redraw();
         });
         strip.setMarked(current);
@@ -110,6 +122,28 @@ public final class AspectPage {
 
         List<AspectCard.Row> rows = new ArrayList<>();
         AspectS2CPayload.Choice choice = showing.isEmpty() ? null : answer.choice(showing);
+        if (choice != null && !choice.previews().isEmpty()) {
+            List<AspectS2CPayload.Preview> previews = choice.previews();
+            if (previewForm > previews.size()) previewForm = 0;
+            Component form = previewForm == 0 ? Component.translatable("townstead.aspect.form.none")
+                    : formLabel(previews.get(previewForm - 1).id());
+            rows.add(new AspectCard.Row(Component.translatable("townstead.aspect.form", form), true, step -> {
+                previewForm = Math.floorMod(previewForm + step, previews.size() + 1);
+                redraw();
+            }));
+        }
+        if (choice != null && previewForm > 0) {
+            AspectS2CPayload.Preview preview = choice.previews().get(previewForm - 1);
+            Map<String, Integer> variants = new HashMap<>();
+            preview.variants().forEach((name, optionId) -> {
+                for (AspectS2CPayload.Look look : choice.looks()) {
+                    if (look.id().equals(optionId)) variants.put(name, same ? look.value() : staged.getOrDefault(look.id(), look.value()));
+                }
+            });
+            StateFormClient.set(model, preview.rig(), true, variants);
+        } else {
+            clearPreview();
+        }
         if (choice != null) {
             boolean canStyle = !busy && answer.styleAllowed() && (same || answer.allowed());
             for (AspectS2CPayload.Look look : choice.looks()) {
@@ -155,6 +189,9 @@ public final class AspectPage {
     /** The page closed: stop redrawing it, and ask again next time it opens. */
     public static void closed() {
         rebuild = null;
+        clearPreview();
+        previewEntity = -1;
+        previewForm = 0;
         // A reply that never comes must not lock the page for good; a late one finds nothing to clear.
         inFlight.clear();
         askedFor = null;
@@ -172,6 +209,16 @@ public final class AspectPage {
             staged.clear();
         }
         redraw();
+    }
+
+    private static void clearPreview() {
+        if (previewEntity >= 0) StateFormClient.set(previewEntity, "", true, Map.of());
+    }
+
+    private static Component formLabel(String id) {
+        String text = id.replace('_', ' ');
+        return Component.translatableWithFallback("townstead.aspect.form." + id,
+                text.isEmpty() ? id : Character.toUpperCase(text.charAt(0)) + text.substring(1));
     }
 
     private static boolean waiting() {

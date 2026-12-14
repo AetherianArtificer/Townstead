@@ -51,8 +51,11 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
         McaAnimationBridge.clearHostResidue(player, (HumanoidModel<T>) (Object) this);
         if (!genetics) return;
         // The MCA/EMF model variant can differ from the one PlayerRenderer primed.
-        // Set this before vanilla setupAnim so the body AND arms receive the crouch pose.
-        model.crouching = player.isCrouching();
+        // Set this before vanilla setupAnim so the body AND arms receive the crouch pose. Not in the
+        // first-person hand pass: the game draws the hand uncrouched.
+        if (!com.aetherianartificer.townstead.client.species.FirstPersonArmPose.drawingHand()) {
+            model.crouching = player.isCrouching();
+        }
         if (!EmoteReflection.isBendylibAvailable()) return;
         EmoteReflection.attachBendMutator(model.body);
         EmoteReflection.attachBendMutator(model.leftArm);
