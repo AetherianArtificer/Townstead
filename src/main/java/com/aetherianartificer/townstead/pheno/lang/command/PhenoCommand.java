@@ -203,7 +203,7 @@ public final class PhenoCommand {
                 "command.pheno.skills.heading", target.getDisplayName())
                 .withStyle(ChatFormatting.GOLD), false);
         for (ResourceLocation id : learned) {
-            source.sendSuccess(() -> Component.translatable("command.pheno.skills.entry", id)
+            source.sendSuccess(() -> Component.translatable("command.pheno.skills.entry", id.toString())
                     .withStyle(ChatFormatting.AQUA), false);
         }
         return 1;
@@ -230,10 +230,10 @@ public final class PhenoCommand {
             }
             source.sendSuccess(() -> Component.translatable(force
                             ? "command.pheno.learn.success.forced" : "command.pheno.learn.success",
-                    target.getDisplayName(), id).withStyle(ChatFormatting.GREEN), false);
+                    target.getDisplayName(), id.toString()).withStyle(ChatFormatting.GREEN), false);
             return 1;
         }
-        source.sendFailure(Component.translatable("command.pheno.learn.failed", id, result.error()));
+        source.sendFailure(Component.translatable("command.pheno.learn.failed", id.toString(), result.error()));
         return 0;
     }
 
@@ -249,13 +249,13 @@ public final class PhenoCommand {
         }
         LearnedSkills.ForgetResult result = force ? LearnedSkills.forceForget(living, id) : LearnedSkills.forget(living, id);
         if (!result.ok()) {
-            source.sendFailure(Component.translatable("command.pheno.forget.failed", id, result.error()));
+            source.sendFailure(Component.translatable("command.pheno.forget.failed", id.toString(), result.error()));
             return 0;
         }
         source.sendSuccess(() -> (result.removed().size() > 1
                 ? Component.translatable("command.pheno.forget.success.cascade",
-                        target.getDisplayName(), id, result.removed())
-                : Component.translatable("command.pheno.forget.success", target.getDisplayName(), id))
+                        target.getDisplayName(), id.toString(), result.removed().toString())
+                : Component.translatable("command.pheno.forget.success", target.getDisplayName(), id.toString()))
                 .withStyle(ChatFormatting.GREEN), false);
         return 1;
     }
@@ -342,12 +342,12 @@ public final class PhenoCommand {
                 .withStyle(ChatFormatting.RED), false);
         if (!onlyLegacy.isEmpty()) {
             source.sendSuccess(() -> Component.translatable(
-                    "command.pheno.parity.only_genes", onlyLegacy)
+                    "command.pheno.parity.only_genes", onlyLegacy.toString())
                     .withStyle(ChatFormatting.YELLOW), false);
         }
         if (!onlyCapability.isEmpty()) {
             source.sendSuccess(() -> Component.translatable(
-                    "command.pheno.parity.only_capabilities", onlyCapability)
+                    "command.pheno.parity.only_capabilities", onlyCapability.toString())
                     .withStyle(ChatFormatting.YELLOW), false);
         }
         return 0;
@@ -384,7 +384,7 @@ public final class PhenoCommand {
             Files.writeString(dir.resolve("reference.md"), SchemaGen.markdown(), StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("gene.schema.json"),
                     PRETTY.toJson(SchemaGen.jsonSchema()), StandardCharsets.UTF_8);
-            source.sendSuccess(() -> Component.translatable("command.pheno.dump.success", dir)
+            source.sendSuccess(() -> Component.translatable("command.pheno.dump.success", dir.toString())
                     .withStyle(ChatFormatting.GREEN), false);
             return 1;
         } catch (Exception ex) {
@@ -465,7 +465,7 @@ public final class PhenoCommand {
                     : Component.literal(String.format(Locale.ROOT, "%.3f", r.number()))
                             .withStyle(ChatFormatting.WHITE);
             source.sendSuccess(() -> Component.translatable(
-                    "command.pheno.explain.capability", r.key().id(), value)
+                    "command.pheno.explain.capability", r.key().id().toString(), value)
                     .withStyle(ChatFormatting.AQUA), false);
             for (CapabilityContribution c : r.applied()) {
                 source.sendSuccess(() -> Component.translatable(

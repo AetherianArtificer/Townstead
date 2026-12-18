@@ -1,11 +1,11 @@
 package com.aetherianartificer.townstead.tick;
 
+import com.aetherianartificer.townstead.profession.ProfessionTradeLedger;
 import com.aetherianartificer.townstead.villager.TownsteadVillager;
 import com.aetherianartificer.townstead.villager.TownsteadVillagers;
 import net.conczin.mca.entity.VillagerEntityMCA;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.npc.VillagerProfession;
 
 public final class ProfessionProgressMemoryTicker {
@@ -28,12 +28,9 @@ public final class ProfessionProgressMemoryTicker {
 
         TownsteadVillager.ProfessionMemory.Progress saved = memory.progress(currentKey);
         if (changed && isTrackable(currentKey) && saved != null) {
-            int savedLevel = saved.level();
-            int savedXp = saved.xp();
-            if (savedLevel != villager.getVillagerData().getLevel() || savedXp != villager.getVillagerXp()) {
-                VillagerData vd = villager.getVillagerData();
-                villager.setVillagerData(vd.setLevel(savedLevel));
-                villager.setVillagerXp(savedXp);
+            if (returns(saved.level(), saved.xp(), villager.getVillagerData().getLevel(), villager.getVillagerXp())) {
+                // With their offers: the level alone would leave only the trades of that one level.
+                ProfessionTradeLedger.activate(villager, villager.getVillagerData().getProfession());
             }
         }
 
@@ -42,6 +39,11 @@ public final class ProfessionProgressMemoryTicker {
         }
 
         memory.setLastProfession(currentKey);
+    }
+
+    /** Whether a job taken up again brings back what was saved. A novice who never traded gets new offers. */
+    static boolean returns(int savedLevel, int savedXp, int level, int xp) {
+        return savedLevel > 1 || savedXp != 0 || savedLevel != level || savedXp != xp;
     }
 
     private static String canonical(String key) {

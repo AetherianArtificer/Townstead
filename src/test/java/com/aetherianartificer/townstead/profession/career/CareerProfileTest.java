@@ -21,6 +21,13 @@ class CareerProfileTest {
     }
 
     @Test
+    void recordWithoutACareerReadsAsNone() {
+        assertNull(CareerProfile.readId(""));
+        assertNull(CareerProfile.readId("minecraft:"));
+        assertEquals(id("minecraft:farmer"), CareerProfile.readId("minecraft:farmer"));
+    }
+
+    @Test
     void learnedSkillsRemainWhileOnePerSkillGroupIsEquipped() {
         CareerProfile profile = new CareerProfile();
         ResourceLocation group = id("townstead:kitchen_style");

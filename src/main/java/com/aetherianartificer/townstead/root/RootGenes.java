@@ -104,7 +104,8 @@ public final class RootGenes {
         if (entityData == null || snapshot == null || snapshot.length != ORDERED.length) return;
         for (int i = 0; i < ORDERED.length; i++) {
             entityData.putFloat(playerDataKey(ORDERED[i]), snapshot[i]);
-            entityData.remove(ORDERED[i].key());     // the bare key an older build wrote, which MCA never read
+            // the bare number an older build wrote, which MCA never read; as text, "Skin" is MCA's skin texture
+            if (entityData.contains(ORDERED[i].key(), net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) entityData.remove(ORDERED[i].key());
         }
     }
 
@@ -114,7 +115,7 @@ public final class RootGenes {
         for (int i = 0; i < ORDERED.length; i++) {
             String key = playerDataKey(ORDERED[i]);
             if (entityData != null && !entityData.contains(key)) key = ORDERED[i].key();
-            out[i] = entityData != null && entityData.contains(key) ? entityData.getFloat(key) : 0.5f;
+            out[i] = entityData != null && entityData.contains(key, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) ? entityData.getFloat(key) : 0.5f;
         }
         return out;
     }

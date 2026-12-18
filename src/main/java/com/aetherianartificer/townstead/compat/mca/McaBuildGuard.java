@@ -8,9 +8,10 @@ import net.neoforged.fml.ModList;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Properties;
 
-/** Enforces the two MCA version identities supported by this Townstead build. */
+/** Enforces the MCA releases supported by this Townstead build. */
 public final class McaBuildGuard {
     private static final String TARGET_RESOURCE = "/META-INF/townstead-mca.properties";
 
@@ -18,24 +19,20 @@ public final class McaBuildGuard {
     }
 
     public static void verify() {
-        Target target = loadTarget();
+        List<String> supported = loadSupported();
         var modFile = ModList.get().getModFileById("mca");
         if (modFile == null) {
-            throw incompatible("MCA is not installed", target);
+            throw incompatible("MCA is not installed", supported);
         }
 
         String actualVersion = modFile.versionString();
-        if (accepts(actualVersion, target.targetVersion(), target.developmentVersion())) {
+        if (supported.contains(actualVersion)) {
             return;
         }
-        throw incompatible("MCA reports version " + actualVersion, target);
+        throw incompatible("MCA reports version " + actualVersion, supported);
     }
 
-    static boolean accepts(String actualVersion, String targetVersion, String developmentVersion) {
-        return targetVersion.equals(actualVersion) || developmentVersion.equals(actualVersion);
-    }
-
-    private static Target loadTarget() {
+    static List<String> loadSupported() {
         Properties properties = new Properties();
         try (InputStream stream = McaBuildGuard.class.getResourceAsStream(TARGET_RESOURCE)) {
             if (stream == null) {
@@ -45,9 +42,7 @@ public final class McaBuildGuard {
         } catch (IOException error) {
             throw new IllegalStateException("Townstead could not read its MCA build pin", error);
         }
-        return new Target(
-                required(properties, "targetVersion"),
-                required(properties, "developmentVersion"));
+        return List.of(required(properties, "supportedVersions").split(","));
     }
 
     private static String required(Properties properties, String key) {
@@ -58,11 +53,8 @@ public final class McaBuildGuard {
         return value.trim();
     }
 
-    private static IllegalStateException incompatible(String detail, Target target) {
+    private static IllegalStateException incompatible(String detail, List<String> supported) {
         return new IllegalStateException(detail + ". This Townstead build supports only MCA "
-                + target.developmentVersion() + " or " + target.targetVersion() + ".");
-    }
-
-    private record Target(String targetVersion, String developmentVersion) {
+                + String.join(" or ", supported) + ".");
     }
 }

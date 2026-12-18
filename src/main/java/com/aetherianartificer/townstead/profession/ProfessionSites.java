@@ -61,7 +61,8 @@ public final class ProfessionSites {
 
     private record CachedAssignment(net.minecraft.resources.ResourceLocation dimension,
                                     net.minecraft.resources.ResourceLocation profession,
-                                    int villageId, long expiresAt, Optional<Site> site) {}
+                                    int villageId, long expiresAt, Optional<Site> site,
+                                    @Nullable BlockPos block) {}
 
     private record SiteCacheKey(net.minecraft.resources.ResourceLocation dimension,
                                 int villageId,
@@ -103,14 +104,44 @@ public final class ProfessionSites {
         }
     }
 
-    /** How many workers this career employs in this village, counting those not loaded. */
+    /**
+     * How many workers this career employs in this village, counting those not loaded. A job block
+     * someone from elsewhere holds counts too, since nobody here can have it.
+     */
     public static int staffCount(ServerLevel level, Village village, ProfessionDef def) {
-        return roll(level, village, def, null).staff().size();
+        SeatRoll roll = roll(level, village, def, null);
+        int count = roll.staff().size();
+        if (!BlockHiring.hires(def)) return count;
+        Set<Long> held = heldBlocks(roll);
+        for (BlockPos pos : ProfessionCapacity.jobBlocks(level, village, def)) {
+            if (!held.contains(pos.asLong()) && level.getPoiManager().getFreeTickets(pos) <= 0
+                    && JobRetention.newcomerBoundFor(level, pos) == null) count++;
+        }
+        return count;
     }
 
     /** How many workers this career can employ in this village. */
     public static int total(ServerLevel level, Village village, @Nullable ProfessionDef def) {
-        return sites(level, village, def).size();
+        int count = sites(level, village, def).size();
+        if (!BlockHiring.hires(def)) return count;
+        // A resident's own block beyond the border is a place too, though only for them.
+        Set<Long> elsewhere = heldBlocks(roll(level, village, def, null));
+        for (BlockPos pos : ProfessionCapacity.jobBlocks(level, village, def)) elsewhere.remove(pos.asLong());
+        return count + elsewhere.size();
+    }
+
+    private static Set<Long> heldBlocks(SeatRoll roll) {
+        Set<Long> held = new java.util.HashSet<>();
+        for (SeatRoll.Tenure worker : roll.staff()) {
+            if (worker.block() != null) held.add(worker.block());
+        }
+        return held;
+    }
+
+    /** Workers of a block-hired career who are owed one of the village's free job blocks. */
+    static int withoutPlace(ServerLevel level, Village village, ProfessionDef def) {
+        return roll(level, village, def, null)
+                .withoutPlace(seats(level, village, def), def.jobSites(), mayHold(level));
     }
 
     /**
@@ -176,6 +207,10 @@ public final class ProfessionSites {
     public static Optional<Site> assignedSite(ServerLevel level, VillagerEntityMCA villager,
                                               @Nullable ProfessionDef def) {
         if (def == null) return Optional.empty();
+        if (BlockHiring.hires(def)) {
+            Optional<Site> block = blockSite(level, villager, def);
+            if (block.isPresent()) return block;
+        }
         Optional<Village> villageOpt = employingVillage(villager);
         if (villageOpt.isEmpty()) return Optional.empty();
         Village village = villageOpt.get();
@@ -185,6 +220,7 @@ public final class ProfessionSites {
         if (cached != null
                 && cached.dimension().equals(dimension)
                 && cached.profession().equals(def.id())
+                && cached.block() == null
                 && cached.villageId() == village.getId()
                 && gameTime <= cached.expiresAt()) {
             return cached.site();
@@ -194,7 +230,7 @@ public final class ProfessionSites {
                     Optional.empty());
         }
 
-        List<Site> sites = sites(level, village, def);
+        List<Site> sites = seats(level, village, def);
         if (sites.isEmpty()) {
             return cacheAssignment(villager, dimension, def.id(), village.getId(), gameTime,
                     Optional.empty());
@@ -214,8 +250,41 @@ public final class ProfessionSites {
             long gameTime,
             Optional<Site> result) {
         ASSIGNMENTS.put(villager, new CachedAssignment(
-                dimension, profession, villageId, gameTime + SITE_FRESH_TICKS, result));
+                dimension, profession, villageId, gameTime + SITE_FRESH_TICKS, result, null));
         return result;
+    }
+
+    /** The workplace of someone who holds a job block: the building it furnishes, or the block itself. */
+    private static Optional<Site> blockSite(ServerLevel level, VillagerEntityMCA villager, ProfessionDef def) {
+        net.minecraft.core.GlobalPos memory = villager.getBrain()
+                .getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.JOB_SITE).orElse(null);
+        if (memory == null) return Optional.empty();
+        net.minecraft.resources.ResourceLocation dimension = level.dimension().location();
+        long gameTime = level.getGameTime();
+        CachedAssignment cached = ASSIGNMENTS.get(villager);
+        if (cached != null && memory.pos().equals(cached.block())
+                && cached.dimension().equals(dimension)
+                && cached.profession().equals(def.id())
+                && gameTime <= cached.expiresAt()) {
+            return cached.site();
+        }
+        BlockPos held = JobRetention.heldBlock(level, villager);
+        if (held == null) return Optional.empty();
+        Optional<Site> site = Optional.of(siteOfBlock(level, def, held, -1));
+        ASSIGNMENTS.put(villager, new CachedAssignment(
+                dimension, def.id(), -1, gameTime + SITE_FRESH_TICKS, site, held));
+        return site;
+    }
+
+    private static Site siteOfBlock(ServerLevel level, ProfessionDef def, BlockPos pos, int blockProvider) {
+        Building building = McaBuildingCompat.buildingAt(level, pos);
+        if (building != null) {
+            for (int i = 0; i < def.jobSites().size(); i++) {
+                if (def.jobSites().get(i) instanceof JobSiteProvider.Building provider
+                        && provider.matches(building.getType())) return new Site(building, null, i);
+            }
+        }
+        return new Site(null, pos, blockProvider);
     }
 
     /**
@@ -313,7 +382,7 @@ public final class ProfessionSites {
         if (villageOpt.isEmpty()) return false;
         Village village = villageOpt.get();
         if (!isMember(village, villager)) return false;
-        List<Site> sites = sites(level, village, def);
+        List<Site> sites = seats(level, village, def);
         if (sites.isEmpty()) return false;
 
         return hypotheticalSiteIndex(level, village, villager, def, sites, def.id()) >= 0;
@@ -332,7 +401,7 @@ public final class ProfessionSites {
         Optional<Village> villageOpt = ProfessionCapacity.resolveVillage(villager);
         if (villageOpt.isEmpty() || !isMember(villageOpt.get(), villager)) return null;
         Village village = villageOpt.get();
-        List<Site> sites = sites(level, village, def);
+        List<Site> sites = seats(level, village, def);
         if (sites.isEmpty()) return null;
 
         List<net.minecraft.resources.ResourceLocation> proprietorIds = sites.stream()
@@ -399,13 +468,18 @@ public final class ProfessionSites {
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         Set<java.util.UUID> loaded = new java.util.HashSet<>();
         Map<java.util.UUID, SeatRoll.Present> working = new HashMap<>();
+        boolean byBlock = BlockHiring.hires(def);
         List<VillagerEntityMCA> residents = new ArrayList<>(village.getResidents(level));
         if (asking != null) residents.add(asking);
         for (VillagerEntityMCA resident : residents) {
             loaded.add(resident.getUUID());
             if (!countsAsStaff(resident.getVillagerData().getProfession(), def)) continue;
+            BlockPos block = byBlock ? JobRetention.heldBlock(level, resident) : null;
+            // Whoever holds a block waits at the back of the queue for seats.
+            if (block != null) resident.getPersistentData().putLong(SEATED_SINCE, level.getGameTime());
             working.put(resident.getUUID(), new SeatRoll.Present(
-                    rawProfession(resident), pathId(resident, def), seatedSince(resident)));
+                    rawProfession(resident), pathId(resident, def), seatedSince(resident),
+                    block == null ? null : block.asLong()));
         }
         if (asking != null) onBooks.add(asking.getUUID());
 
@@ -617,19 +691,35 @@ public final class ProfessionSites {
         return village.getResidentsUUIDs().anyMatch(id::equals);
     }
 
+    /** The village that lists this villager, if any. */
+    static Optional<Village> villageOnBooks(VillagerEntityMCA villager) {
+        return employingVillage(villager).filter(village -> isOnBooks(village, villager));
+    }
+
     /** The village a worker is employed by: their home village wherever they stand. */
     private static Optional<Village> employingVillage(VillagerEntityMCA villager) {
         Optional<Village> home = villager.getResidency().getHomeVillage();
         return home.isPresent() ? home : ProfessionCapacity.resolveVillage(villager);
     }
 
+    /** Every workplace: the seats, and for a career hired by its block each job block too. */
+    public static List<Site> sites(ServerLevel level, Village village, @Nullable ProfessionDef def) {
+        List<Site> seats = seats(level, village, def);
+        if (!BlockHiring.hires(def)) return seats;
+        List<Site> all = new ArrayList<>(seats);
+        for (ProfessionCapacity.StandaloneSite block : ProfessionCapacity.blockSites(level, village, def)) {
+            all.add(siteOfBlock(level, def, block.post(), block.providerIndex()));
+        }
+        return List.copyOf(all);
+    }
+
     /**
-     * Every site, deterministically ordered: buildings first (by height, then position), then
+     * Every seat, deterministically ordered: buildings first (by height, then position), then
      * standalone posts. Order is the assignment itself — worker N takes site N — so it must not
      * depend on iteration order of anything unsorted, or villagers would swap workplaces between
      * runs.
      */
-    public static List<Site> sites(ServerLevel level, Village village, @Nullable ProfessionDef def) {
+    private static List<Site> seats(ServerLevel level, Village village, @Nullable ProfessionDef def) {
         if (def == null || def.jobSites().isEmpty()) return List.of();
         net.minecraft.server.MinecraftServer server = level.getServer();
         SiteCacheKey key = new SiteCacheKey(
@@ -657,6 +747,14 @@ public final class ProfessionSites {
         List<Site> sites = new ArrayList<>();
         List<Building> claimed = new ArrayList<>();
         java.util.Map<Integer, String> effectiveTypes = McaBuildingCompat.effectiveTypes(village);
+        // Job blocks by the building they stand in. Each is a job of its own and uses up a seat.
+        Map<Integer, Integer> blocksInside = new HashMap<>();
+        if (BlockHiring.hires(def)) {
+            for (BlockPos pos : ProfessionCapacity.jobBlocks(level, village, def)) {
+                Building building = McaBuildingCompat.buildingAt(level, village, pos);
+                if (building != null) blocksInside.merge(building.getId(), 1, Integer::sum);
+            }
+        }
 
         // Pass one: buildings. They run first regardless of where they sit in the list, because
         // a post only knows whether it stands outside a building once every building is known.
@@ -664,10 +762,12 @@ public final class ProfessionSites {
             if (!(def.jobSites().get(i) instanceof JobSiteProvider.Building provider)) continue;
             for (Building building : sortedBuildings(village, provider, effectiveTypes)) {
                 claimed.add(building);
-                int seats = seatsForBuilding(provider, building.getType(),
-                        effectiveTypes.get(building.getId()));
                 String seatType = provider.matches(effectiveTypes.get(building.getId()))
                         ? effectiveTypes.get(building.getId()) : building.getType();
+                int seats = BlockHiring.seatsBeyondBlocks(seatsForBuilding(provider, building.getType(),
+                        effectiveTypes.get(building.getId())),
+                        jobsOfBlocks(level, def, building, seatType,
+                                blocksInside.getOrDefault(building.getId(), 0)));
                 for (int seat = 0; seat < seats; seat++) {
                     sites.add(new Site(building, null, i,
                             provider.requiredProfessionsForSeat(seatType, seat)));
@@ -689,6 +789,36 @@ public final class ProfessionSites {
             sites.add(new Site(null, standalone.post(), standalone.providerIndex()));
         }
         return List.copyOf(sites);
+    }
+
+    /** {@link BlockHiring#jobsOfBlocks} for one building. A type a player forced asks for nothing. */
+    private static int jobsOfBlocks(ServerLevel level, ProfessionDef def, Building building,
+                                    @Nullable String type, int blocks) {
+        if (!BlockHiring.hires(def) || building.isTypeForced()) return blocks;
+        net.conczin.mca.resources.data.BuildingType needs = type == null ? null
+                : net.conczin.mca.resources.BuildingTypes.getInstance().getBuildingTypes().get(type);
+        if (needs == null) return blocks;
+        Set<net.minecraft.resources.ResourceLocation> own = BlockHiring.ownBlocks(def);
+        Map<net.minecraft.resources.ResourceLocation, net.minecraft.resources.ResourceLocation> groupOf =
+                needs.getBlockToGroup();
+        int jobs = blocks;
+        Set<net.minecraft.resources.ResourceLocation> seen = new java.util.HashSet<>();
+        for (net.minecraft.resources.ResourceLocation id : own) {
+            net.minecraft.resources.ResourceLocation group = groupOf.get(id);
+            if (group == null || !seen.add(group)) continue;
+            int others = 0;
+            for (var entry : building.getBlocks().entrySet()) {
+                if (own.contains(entry.getKey()) || !group.equals(groupOf.get(entry.getKey()))) continue;
+                for (BlockPos pos : entry.getValue()) {
+                    var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                    if (chunk == null || entry.getKey().equals(net.minecraft.core.registries.BuiltInRegistries
+                            .BLOCK.getKey(chunk.getBlockState(pos).getBlock()))) others++;
+                }
+            }
+            jobs = Math.max(jobs, BlockHiring.jobsOfBlocks(
+                    blocks, needs.getGroups().getOrDefault(group, 0), others));
+        }
+        return jobs;
     }
 
     private static final String SEATED_SINCE = "townstead:seated_since";

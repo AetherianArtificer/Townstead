@@ -1,31 +1,37 @@
 [
   {
     "id": "townstead:skins/clothing/persona/village_builder/mill.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   },
   {
     "id": "townstead:skins/clothing/persona/village_builder/mine.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   },
   {
     "id": "townstead:skins/clothing/persona/village_builder/harbor.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   },
   {
     "id": "townstead:skins/clothing/persona/village_builder/roads.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   },
   {
     "id": "townstead:skins/clothing/persona/village_builder/forest.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   },
   {
     "id": "townstead:skins/clothing/persona/village_builder/well.png",
+    "profession": "townstead:persona",
     "gender": "neutral",
     "exclude": true
   }

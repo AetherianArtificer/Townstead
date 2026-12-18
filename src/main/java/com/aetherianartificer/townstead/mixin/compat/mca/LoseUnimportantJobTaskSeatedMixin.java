@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Leaves seat-hired workers to the seat allocator, and keeps a job-block worker employed while
- * the village still has a block of their type (see
- * {@link com.aetherianartificer.townstead.profession.JobRetention}).
+ * Leaves seat-hired workers to the seat allocator, and job-block workers to
+ * {@link com.aetherianartificer.townstead.profession.JobRetention}, which asks whether the block
+ * is gone instead of whether the brain remembers it.
  *
  * <p>MCA takes the job from any novice with no job-site memory. A building seat never writes
  * that memory, so a worker the allocator had just hired lost the job on the next brain tick and
@@ -26,7 +26,8 @@ public abstract class LoseUnimportantJobTaskSeatedMixin {
     private static void townstead$seatsDecideSeatedJobs(ServerLevel world, Villager entity,
                                                         CallbackInfoReturnable<Boolean> cir) {
         if (ProfessionCarriers.seatHired(entity.getVillagerData().getProfession())
-                || !com.aetherianartificer.townstead.profession.JobRetention.mayLoseJob(world, entity)) {
+                || !com.aetherianartificer.townstead.profession.JobRetention.mayLoseJob(
+                        entity.getVillagerData().getProfession())) {
             cir.setReturnValue(false);
         }
     }

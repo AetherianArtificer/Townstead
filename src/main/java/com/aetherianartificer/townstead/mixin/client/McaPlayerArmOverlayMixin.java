@@ -34,7 +34,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 // the hand like the third-person body.
 //
 // 1.20.1 Forge SRG: {@code m_110458_} the cutout render type, {@code m_104306_} the coloured part render.
-@Mixin(value = PlayerRenderer.class, priority = 900)
+// Above MCA's own mixin (1000): the method exists only once that one is merged.
+@Mixin(value = PlayerRenderer.class, priority = 1100)
 public abstract class McaPlayerArmOverlayMixin {
 
     @Inject(method = "mca$renderCustomArm", at = @At("HEAD"), remap = false, expect = 1)

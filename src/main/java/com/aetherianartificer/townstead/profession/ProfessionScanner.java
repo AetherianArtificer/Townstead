@@ -251,6 +251,7 @@ public final class ProfessionScanner {
                 com.aetherianartificer.townstead.profession.def.JobSiteProvider::ownsSeats);
         if (!hasBuildingSites) return new int[]{0, 0};
         if (isTradeUnavailable(professionId)) return new int[]{0, 0};
+        if (BlockHiring.hires(def)) releaseStaleJobSites(level, village, profession);
         return new int[]{
                 ProfessionCapacity.employed(level, village, def),
                 ProfessionCapacity.capacity(level, village, def)};
@@ -278,6 +279,11 @@ public final class ProfessionScanner {
             if (!(entity instanceof VillagerEntityMCA resident)) continue;
             // A worker standing outside the border still holds their block.
             if (!resident.isAlive()) continue;
+            // So does someone jobless on the way to it.
+            resident.getBrain().getMemory(MemoryModuleType.POTENTIAL_JOB_SITE)
+                    .filter(globalPos -> globalPos.dimension().equals(level.dimension()))
+                    .map(GlobalPos::pos)
+                    .ifPresent(liveClaims::add);
             if (!professionOwnsJobSite(resident.getVillagerData().getProfession(), profession)) continue;
             resident.getBrain().getMemory(MemoryModuleType.JOB_SITE)
                     .filter(globalPos -> globalPos.dimension().equals(level.dimension()))

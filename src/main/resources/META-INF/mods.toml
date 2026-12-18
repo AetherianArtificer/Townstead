@@ -34,8 +34,8 @@ side = "BOTH"
 [[dependencies.townstead]]
 modId = "mca"
 mandatory = true
-# Published installs support exactly this MCA release, plus the snapshot used to build/test it.
-versionRange = "[${mca_development_version}],[${mca_version}]"
+# Only the MCA releases Townstead was tested with.
+versionRange = "${mca_range}"
 ordering = "AFTER"
 side = "BOTH"
 

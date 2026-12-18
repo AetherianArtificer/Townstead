@@ -72,7 +72,7 @@ public final class BuildingDiagnosticsCommands {
                         room.getId(), room.getType(), McaBuildingCompat.effectiveType(village, room),
                         room.isTypeForced()))
                 .append("\n").append(Component.translatable("townstead.command.building.source",
-                        McaBuildingCompat.reference(room)))
+                        String.valueOf(McaBuildingCompat.reference(room))))
                 .append("\n").append(Component.translatable("townstead.command.building.candidates",
                         candidates.toString()));
         //? if >=1.21 {

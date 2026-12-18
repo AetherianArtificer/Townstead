@@ -249,7 +249,7 @@ public final class CareerProfile {
 
     public static CareerProfile fromTag(CompoundTag tag) {
         CareerProfile profile = new CareerProfile();
-        profile.primaryVocation = ResourceLocation.tryParse(tag.getString("primary"));
+        profile.primaryVocation = readId(tag.getString("primary"));
         profile.lastVocationChangeDay = tag.contains("vocationDay") ? tag.getLong("vocationDay") : -1L;
         readIds(tag, "history", profile.careerHistory);
         readSkillIds(tag, "learned", profile.learnedChoices);
@@ -310,10 +310,16 @@ public final class CareerProfile {
         if (!list.isEmpty()) tag.put(key, list);
     }
 
+    /** Minecraft parses an empty string as {@code minecraft:}, which is no career at all. */
+    static ResourceLocation readId(String saved) {
+        ResourceLocation id = ResourceLocation.tryParse(saved);
+        return id == null || id.getPath().isEmpty() ? null : id;
+    }
+
     private static void readIds(CompoundTag tag, String key, java.util.Collection<ResourceLocation> out) {
         ListTag list = tag.getList(key, Tag.TAG_STRING);
         for (int i = 0; i < list.size(); i++) {
-            ResourceLocation id = ResourceLocation.tryParse(list.getString(i));
+            ResourceLocation id = readId(list.getString(i));
             if (id != null) out.add(id);
         }
     }

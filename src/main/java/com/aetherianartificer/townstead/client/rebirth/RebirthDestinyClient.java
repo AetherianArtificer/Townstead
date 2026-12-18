@@ -10,8 +10,11 @@ public final class RebirthDestinyClient {
         offered = true;
     }
 
-    public static boolean offered() {
-        return offered;
+    /** Takes the offer, so it counts for one Destiny screen only. */
+    public static boolean take() {
+        boolean taken = offered;
+        offered = false;
+        return taken;
     }
 
     public static void clear() {

@@ -14,7 +14,8 @@ package com.aetherianartificer.townstead.api.v1;
  *       methods carry {@code default} bodies. Record components are appended, never renamed or
  *       reordered; a record's canonical constructor is not contract, only its accessors are.</li>
  *   <li>Facades: villagers, villages, professions, calendar, social, chronicles, events, work,
- *       hangouts, schedules, registries, politics.</li>
+ *       hangouts, schedules, registries, politics, settings. Personas and stories are static
+ *       reads on {@link StoryQueries}.</li>
  *   <li>{@link #getApiVersion()} changes only on a breaking change, which v1 never makes.
  *       {@link #getApiRevision()} increments on every additive change; {@code docs/API.md} lists
  *       what each revision added. Both read a private constant through a method so a compiler

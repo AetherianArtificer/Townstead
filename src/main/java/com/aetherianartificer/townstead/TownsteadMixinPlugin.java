@@ -32,7 +32,12 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
     private static final String WIDGET_UTILS_MARKER = "net/conczin/mca/client/gui/widget/WidgetUtils.class";
     private static final String FLOOR_V2_MARKER = "net/conczin/mca/server/world/data/ExternalBuilding.class";
     private static final String ROOM_DFU = "net/conczin/mca/server/world/data/RoomDFU.class";
-    private static final String FORGE_LOADER_MARKER = "net/minecraftforge/fml/ModList.class";
+    // Decided when building: Forge keeps its own classes in a layer this class loader cannot see.
+    //? if forge {
+    /*private static final boolean FORGE = true;
+    *///?} else {
+    private static final boolean FORGE = false;
+    //?}
     // MCA 1.20.1 7.7.2+: filtered packets with a 2 MiB NBT limit on every NbtDataMessage.
     private static final String MCA_PACKET_FILTER = "net/conczin/mca/network/PacketFilter.class";
     private static final String MCA_FORGE_PLAYER_MIXIN =
@@ -60,6 +65,9 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
     private static final String OLD_BIRTH_CHILD_DESC = "(Lnet/minecraft/world/item/ItemStack;"
             + "Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerPlayer;)"
             + "Lnet/conczin/mca/entity/VillagerEntityMCA;";
+
+    private static final String HAT_LAYER_FIX_MIXIN =
+            "com/eyesack/mca_hat_layer_fix/mixin/MixinVillagerLayer.class";
 
     private Boolean newApi;
     private Boolean widgetUtils;
@@ -108,8 +116,7 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
     private boolean isMcaForge() {
         if (mcaForge == null) {
             ClassLoader loader = TownsteadMixinPlugin.class.getClassLoader();
-            mcaForge = loader.getResource(FORGE_LOADER_MARKER) != null
-                    && (loader.getResource(MCA_FORGE_PLAYER_MIXIN) != null
+            mcaForge = FORGE && (loader.getResource(MCA_FORGE_PLAYER_MIXIN) != null
                     || loader.getResource(MCA_LEGACY_FORGE_PLAYER_MIXIN) != null);
         }
         return mcaForge;
@@ -134,7 +141,7 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
         // Only MCA builds whose Destiny reads its locations from config have this method; newer
         // builds send the locations, and Townstead adds "Where you died" to that list instead.
         if (mixinClassName.endsWith("DestinyScreenWhereYouDiedMixin")) {
-            return TownsteadMixinPlugin.class.getClassLoader().getResource(FORGE_LOADER_MARKER) != null;
+            return FORGE;
         }
         if (mixinClassName.endsWith("McaPlayerArmOverlayMixin")) {
             return isMcaForge();
@@ -164,7 +171,7 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith("McaNetworkHandlerVillageDecodeMixin")
                 || mixinClassName.endsWith("NbtDataMessageVillageDecodeMixin")) {
             ClassLoader loader = TownsteadMixinPlugin.class.getClassLoader();
-            return loader.getResource(FORGE_LOADER_MARKER) != null && loader.getResource(MCA_PACKET_FILTER) != null;
+            return FORGE && loader.getResource(MCA_PACKET_FILTER) != null;
         }
         if (mixinClassName.endsWith("GetVillageResponseSlimPayloadMixin")) {
             return !isNewApi();
@@ -193,6 +200,9 @@ public class TownsteadMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        if (!FORGE && TownsteadMixinPlugin.class.getClassLoader().getResource(HAT_LAYER_FIX_MIXIN) != null) {
+            HatLayerFixTarget.register();
+        }
     }
 
     @Override

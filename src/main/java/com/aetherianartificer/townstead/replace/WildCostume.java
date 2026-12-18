@@ -158,6 +158,16 @@ public final class WildCostume {
         }
     }
 
+    /** The loaded mob showing the person with this id, or null. */
+    public static @Nullable Mob wearerOf(java.util.UUID person) {
+        synchronized (PEOPLE) {
+            for (Map.Entry<VillagerEntityMCA, WeakReference<Mob>> entry : WEARERS.entrySet()) {
+                if (entry.getKey().getUUID().equals(person)) return entry.getValue().get();
+            }
+        }
+        return null;
+    }
+
     /** Whether {@code entity} is a person a mob is showing, rather than a villager in the world. */
     public static boolean isShownPerson(Entity entity) {
         if (!(entity instanceof VillagerEntityMCA villager)) return false;

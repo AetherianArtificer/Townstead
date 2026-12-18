@@ -128,7 +128,7 @@ public final class OriginsPortCommand {
         int fGenes = totalGenes;
         int fSkips = totalSkips;
         source.sendSuccess(() -> Component.translatable("command.townstead.port.origins.success",
-                fRoots, namespaces.size(), namespaces, fGenes, fSkips), true);
+                fRoots, namespaces.size(), namespaces.toString(), fGenes, fSkips), true);
         return 1;
     }
 

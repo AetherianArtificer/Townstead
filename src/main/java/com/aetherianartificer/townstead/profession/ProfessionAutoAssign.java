@@ -71,6 +71,8 @@ public final class ProfessionAutoAssign {
         VillagerProfession current = villager.getVillagerData().getProfession();
 
         if (current == assignable || ProfessionCarriers.carries(current, def)) {
+            // A career with a job block keeps and releases its workers by JobRetention's rules.
+            if (BlockHiring.hires(def)) return;
             // Already doing this work: keep it while a seat is theirs, and for a short grace
             // after it goes missing, since a building being rescanned or renovated comes back.
             // A carrier arrived holding its own job block; hand that back on release.
@@ -78,12 +80,7 @@ public final class ProfessionAutoAssign {
                 JobRetention.seatFound(villager);
             } else if (JobRetention.seatMissingTooLong(villager, level.getGameTime())) {
                 JobRetention.seatFound(villager);
-                narrate(level, villager, "SEAT:released " + ProfessionSlotRules.professionKey(current)
-                        + " from " + def.id() + ": no seat left");
-                releaseJobSite(villager);
-                ProfessionTradeLedger.change(villager, VillagerProfession.NONE);
-                ProfessionSites.seatChanged(villager, false);
-                Townstead.townstead$broadcastProfessionTier(villager);
+                release(level, villager, "no seat left");
             }
             return;
         }
@@ -94,10 +91,23 @@ public final class ProfessionAutoAssign {
         if (hired == null) return;
         narrate(level, villager, "SEAT:hired into "
                 + ProfessionSlotRules.professionKey(hired) + " for " + def.id());
+        // They may be walking to another job's block; keeping that claim too would be two jobs.
+        releaseJobSite(villager);
         ProfessionTradeLedger.change(villager, hired);
         ProfessionSites.seatChanged(villager, true);
         // Puts the hire on the seat roll now, so the seat stays theirs if they unload first.
         ProfessionSites.assignedSite(level, villager, def);
+        Townstead.townstead$broadcastProfessionTier(villager);
+    }
+
+    /** Takes the job away, with every claim that came with it. */
+    static void release(ServerLevel level, VillagerEntityMCA villager, String why) {
+        narrate(level, villager, "SEAT:released "
+                + ProfessionSlotRules.professionKey(villager.getVillagerData().getProfession())
+                + ": " + why);
+        releaseJobSite(villager);
+        ProfessionTradeLedger.change(villager, VillagerProfession.NONE);
+        ProfessionSites.seatChanged(villager, false);
         Townstead.townstead$broadcastProfessionTier(villager);
     }
 

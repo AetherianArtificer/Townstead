@@ -6,7 +6,7 @@ plugins {
 val mcaNamespace = "forge.net.conczin.mca"
 val mcaArtifact = "minecraft-comes-alive"
 val mcaVersion = "7.7.5+1.20.1"
-val mcaDevelopmentVersion = "1.20.1-SNAPSHOT"
+val mcaSupportedVersions = listOf(mcaVersion)
 
 stonecutter {
     const("neoforge", false)
@@ -168,7 +168,8 @@ tasks.withType<ProcessResources> {
     val replaceProperties = mapOf(
         "version" to project.version,
         "mca_version" to mcaVersion,
-        "mca_development_version" to mcaDevelopmentVersion
+        "mca_supported_versions" to mcaSupportedVersions.joinToString(","),
+        "mca_range" to mcaSupportedVersions.joinToString(",") { "[$it]" }
     )
     inputs.properties(replaceProperties)
     filesMatching(listOf("META-INF/mods.toml", "META-INF/townstead-mca.properties")) {
@@ -244,7 +245,7 @@ tasks.withType<Test> {
     // ApiV1IsolationTest scans the compiled api/v1 classes for leaked internals.
     systemProperty("townstead.classes", sourceSets.main.get().output.classesDirs.asPath)
     systemProperty("townstead.mcaVersion", mcaVersion)
-    systemProperty("townstead.mcaDevelopmentVersion", mcaDevelopmentVersion)
+    systemProperty("townstead.mcaSupportedVersions", mcaSupportedVersions.joinToString(","))
 }
 
 // The public API alone, for third-party mods to compile against (compileOnly, never shipped).

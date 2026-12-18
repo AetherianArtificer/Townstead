@@ -4,12 +4,15 @@ import com.aetherianartificer.townstead.client.root.RootCatalogClient;
 import com.aetherianartificer.townstead.client.root.RootClientStore;
 import com.aetherianartificer.townstead.root.GeneCatalogEntry;
 import com.aetherianartificer.townstead.root.RootCatalogEntry;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.conczin.mca.entity.ai.Genetics;
 import net.conczin.mca.entity.ai.Traits;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Applies a stocky race's per-part build proportions so its model parts aren't squashed.
@@ -20,8 +23,10 @@ import org.jetbrains.annotations.Nullable;
  * gene lists has that squash <b>neutralized</b>, anchored at the geometric mean of the horizontal and
  * vertical scale ({@code mean = sqrt(horiz*vert)}), then multiplied by the gene's factor for that
  * part. {@code 1.0} = proportioned at the build's own average size (no resize, just un-squashed);
- * {@code >1}/{@code <1} = stylize. The body's overall short-and-wide silhouette is unchanged (that
- * comes from MCA's model scale); only the listed parts' aspect is corrected.</p>
+ * {@code >1}/{@code <1} = stylize.</p>
+ *
+ * <p>A body taller than it is wide isn't squashed: it keeps MCA's height and width, and only its
+ * head is widened to the mean, so a tall thin build doesn't get a stretched face.</p>
  *
  * <p><b>Opt-in and data-driven.</b> Resolved client-side via the synced origin catalog (the same path
  * the skin-tint layer uses). A bearer with no proportions gene — every base-mod/Overworlder villager,
@@ -51,6 +56,7 @@ public final class BuildProportions {
         // the 1.20.1 entity API). 1.0 when uniform or when there's no proportions gene to apply.
         float xz0 = 1.0f;
         float y0 = 1.0f;
+        float headXz0 = 1.0f;
         // Lean↔stout position from the individual's rolled width gene, mapped through the gene's
         // own width range (so the spread covers the race's actual roll, and MCA's width blending
         // makes bulk heritable). Only lean:stout entries read it.
@@ -59,11 +65,10 @@ public final class BuildProportions {
             if (genetics != null && traits != null) {
                 float horiz = genetics.getHorizontalScaleFactor() * traits.getHorizontalScaleFactor();
                 float vert = genetics.getVerticalScaleFactor() * traits.getVerticalScaleFactor();
-                if (horiz > 1.0e-4f && vert > 1.0e-4f) {
-                    float mean = (float) Math.sqrt(horiz * vert);
-                    xz0 = mean / horiz;
-                    y0 = mean / vert;
-                }
+                float[] unsquash = unsquash(horiz, vert);
+                xz0 = unsquash[0];
+                y0 = unsquash[1];
+                headXz0 = headWidth(horiz, vert);
             }
             if (genetics != null) {
                 float width = genetics.getGene(Genetics.WIDTH);
@@ -74,15 +79,20 @@ public final class BuildProportions {
             }
         }
 
-        scalePart(model.head, proportions, "head", xz0, y0, bulk);
-        scalePart(model.hat, proportions, "head", xz0, y0, bulk);
+        scalePart(model.head, proportions, "head", headXz0, y0, bulk);
+        scalePart(model.hat, proportions, "head", headXz0, y0, bulk);
         scalePart(model.rightArm, proportions, "arms", xz0, y0, bulk);
         scalePart(model.leftArm, proportions, "arms", xz0, y0, bulk);
         scalePart(model.rightLeg, proportions, "legs", xz0, y0, bulk);
         scalePart(model.leftLeg, proportions, "legs", xz0, y0, bulk);
         scalePart(model.body, proportions, "body", xz0, y0, bulk);
         attachLimbs(model);
-        groundFeet(model);
+        // the first-person hand is placed by its own pass
+        Vector3f moved = FirstPersonArmPose.drawingHand() ? new Vector3f() : joinWaist(model);
+        moved.y -= groundFeet(model);
+        //? if forge {
+        /*if (shortTorso(model)) carryChest(model, moved);
+        *///?}
 
         // Hidden features (prevent_feature_render): zero the listed groups after proportions.
         com.aetherianartificer.townstead.client.root.HideFeatures.hide(
@@ -92,6 +102,22 @@ public final class BuildProportions {
             com.aetherianartificer.townstead.client.root.HideFeatures.hide(model,
                     com.aetherianartificer.townstead.client.root.IconRender.BELOW_THE_NECK);
         }
+    }
+
+    /**
+     * The factors {@code {sideways, vertical}} that bring a squashed body's width and height to their
+     * mean. A body at least as tall as it is wide is left at MCA's own height and width.
+     */
+    static float[] unsquash(float horiz, float vert) {
+        if (horiz <= 1.0e-4f || vert <= 1.0e-4f || vert >= horiz) return new float[]{1f, 1f};
+        float mean = (float) Math.sqrt(horiz * vert);
+        return new float[]{mean / horiz, mean / vert};
+    }
+
+    /** The head's sideways factor: the mean for every build, so a tall one only ever gains width. */
+    static float headWidth(float horiz, float vert) {
+        if (horiz <= 1.0e-4f || vert <= 1.0e-4f) return 1f;
+        return (float) Math.sqrt(vert / horiz);
     }
 
     /** Every part back to MCA's own scale (a body drawn without a build, on a reused model). */
@@ -110,6 +136,8 @@ public final class BuildProportions {
     private static final float TORSO_HALF = 4.0f;
     private static final float LEG_PIVOT = 1.9f;
     private static final float LEG_LENGTH = 12.0f;
+    private static final float TORSO_LENGTH = 12.0f;
+    private static final float CROUCHED_NECK = 3.2f;
 
     /**
      * Each part scales about its own pivot, so a narrowed torso pulls in from its sides while a
@@ -136,17 +164,67 @@ public final class BuildProportions {
     }
 
     /**
+     * The torso scales about the neck, so one drawn shorter than MCA's pulls its waist up off the
+     * hips. Move everything above the hips by the missing length, so the waist stays where the pose
+     * put it. A torso drawn longer overlaps the legs and is left alone. Returns the move.
+     */
+    private static Vector3f joinWaist(HumanoidModel<?> model) {
+        if (!shortTorso(model)) return new Vector3f();
+        PartPreScale scale = (PartPreScale) (Object) model.body;
+        Vector3f drop = waistDrop(model.body.xRot, model.body.yRot, model.body.zRot,
+                scale.townstead$preScaleX(), scale.townstead$preScaleY(), model.body.yScale);
+        for (ModelPart part : new ModelPart[]{model.head, model.hat, model.rightArm, model.leftArm, model.body}) {
+            part.x += drop.x;
+            part.y += drop.y;
+            part.z += drop.z;
+        }
+        return drop;
+    }
+
+    private static boolean shortTorso(HumanoidModel<?> model) {
+        return PartPreScale.totalY(model.body) < 1f;
+    }
+
+    /** Vanilla's elytra and cape hang from the standing neck: bring them down with a lowered torso. */
+    public static void hangOnBack(PoseStack pose, HumanoidModel<?> model, LivingEntity entity) {
+        if (!shortTorso(model) || RigModels.isGeneric(RigModels.rigBaseFor(entity))) return;
+        ModelPart body = model.body;
+        pose.translate(body.x / 16f, (body.y - (model.crouching ? CROUCHED_NECK : 0f)) / 16f, body.z / 16f);
+    }
+
+    //? if forge {
+    /*// This MCA draws the chest as a part of its own, under its own scale.
+    private static void carryChest(HumanoidModel<?> model, Vector3f moved) {
+        if (!(model instanceof net.conczin.mca.client.model.CommonVillagerModel<?> mca)) return;
+        float size = mca.getBreastSize() * mca.getDimensions().getBreasts();
+        for (ModelPart part : mca.getBreastParts()) {
+            part.x += moved.x / (size * 0.2f + 1.05f);
+            part.y += moved.y / (size * 0.75f + 0.75f);
+            part.z += moved.z / (size * 0.45f + 0.75f);
+        }
+    }
+    *///?}
+
+    /** From the waist of a torso posed and scaled this way to the waist of the same pose unscaled. */
+    static Vector3f waistDrop(float xRot, float yRot, float zRot, float preXz, float preY, float yScale) {
+        Vector3f waist = new Vector3f(0f, TORSO_LENGTH, 0f).rotate(new Quaternionf().rotationZYX(zRot, yRot, xRot));
+        return new Vector3f(waist.x * (1f - preXz * yScale), waist.y * (1f - preY * yScale),
+                waist.z * (1f - preXz * yScale));
+    }
+
+    /**
      * Legs scale about the hip, so a longer leg pushes the feet below the ground line and a shorter
      * one lifts them off it. Shift every part by the difference to keep the feet on the ground.
-     * Vanilla setupAnim sets each part's y every frame, so the shift never compounds.
+     * Vanilla setupAnim sets each part's y every frame, so the shift never compounds. Returns the lift.
      */
-    private static void groundFeet(HumanoidModel<?> model) {
+    private static float groundFeet(HumanoidModel<?> model) {
         float lift = LEG_LENGTH * (PartPreScale.totalY(model.rightLeg) - 1f);
-        if (Math.abs(lift) < 1.0e-4f) return;
+        if (Math.abs(lift) < 1.0e-4f) return 0f;
         for (ModelPart part : new ModelPart[]{model.head, model.hat, model.rightArm, model.leftArm,
                 model.rightLeg, model.leftLeg, model.body}) {
             part.y -= lift;
         }
+        return lift;
     }
 
     /**

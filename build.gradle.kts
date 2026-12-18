@@ -76,7 +76,7 @@ repositories {
 }
 
 val mcaVersion = providers.gradleProperty("mca_version").get()
-val mcaDevelopmentVersion = providers.gradleProperty("mca_development_version").get()
+val mcaSupportedVersions = providers.gradleProperty("mca_supported_versions").get().split(",")
 val mcaJarVersion = providers.gradleProperty("mca_jar_version").get()
 val mcaJar = rootProject.file("libs/mca-neoforge-$mcaJarVersion.jar")
 
@@ -177,7 +177,8 @@ tasks.withType<ProcessResources> {
     val replaceProperties = mapOf(
         "version" to project.version,
         "mca_version" to mcaVersion,
-        "mca_development_version" to mcaDevelopmentVersion
+        "mca_supported_versions" to mcaSupportedVersions.joinToString(","),
+        "mca_range" to mcaSupportedVersions.joinToString(",") { "[$it]" }
     )
     inputs.properties(replaceProperties)
     filesMatching(listOf("META-INF/neoforge.mods.toml", "META-INF/townstead-mca.properties")) {
@@ -206,9 +207,8 @@ tasks.withType<ProcessResources> {
 
 val verifyMcaDependency by tasks.registering {
     group = "verification"
-    description = "Verifies that Townstead is compiling against the supported MCA snapshot version."
+    description = "Verifies that Townstead is compiling against the supported MCA release."
     inputs.file(mcaJar)
-    inputs.property("mcaDevelopmentVersion", mcaDevelopmentVersion)
     inputs.property("mcaVersion", mcaVersion)
 
     doLast {
@@ -224,9 +224,8 @@ val verifyMcaDependency by tasks.registering {
         val declaredVersion = Regex("(?m)^version\\s*=\\s*\"([^\"]+)\"\\s*$")
             .find(metadata)?.groupValues?.get(1)
             ?: error("Pinned MCA jar does not declare a mod version")
-        val expectedVersion = mcaDevelopmentVersion
-        check(declaredVersion == expectedVersion || declaredVersion == mcaVersion) {
-            "Pinned MCA jar declares $declaredVersion; expected $expectedVersion or $mcaVersion"
+        check(declaredVersion == mcaVersion) {
+            "Pinned MCA jar declares $declaredVersion; expected $mcaVersion"
         }
     }
 }
@@ -240,7 +239,7 @@ tasks.withType<Test> {
     // ApiV1IsolationTest scans the compiled api/v1 classes for leaked internals.
     systemProperty("townstead.classes", sourceSets.main.get().output.classesDirs.asPath)
     systemProperty("townstead.mcaVersion", mcaVersion)
-    systemProperty("townstead.mcaDevelopmentVersion", mcaDevelopmentVersion)
+    systemProperty("townstead.mcaSupportedVersions", mcaSupportedVersions.joinToString(","))
     // Transcript options given to Gradle with -D reach the test JVM.
     System.getProperties().stringPropertyNames().filter { it.startsWith("townstead.transcript.") }
         .forEach { systemProperty(it, System.getProperty(it)) }

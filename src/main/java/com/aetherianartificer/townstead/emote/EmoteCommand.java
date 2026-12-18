@@ -54,7 +54,7 @@ public final class EmoteCommand {
         AiEmoteScheduler.playEmote(sp, id);
         com.aetherianartificer.townstead.reaction.trigger.event.GestureBroadcaster.broadcast(
                 sp.serverLevel(), sp, id.getPath());
-        source.sendSuccess(() -> Component.translatable("command.townstead.emote.playing.self", id), false);
+        source.sendSuccess(() -> Component.translatable("command.townstead.emote.playing.self", id.toString()), false);
         return 1;
     }
 
@@ -71,7 +71,7 @@ public final class EmoteCommand {
                     level, target, id.getPath());
         }
         source.sendSuccess(() -> Component.translatable(
-                "command.townstead.emote.playing.target", id, target.getDisplayName()), false);
+                "command.townstead.emote.playing.target", id.toString(), target.getDisplayName()), false);
         return 1;
     }
 

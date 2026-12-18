@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 
 public final class TownsteadClientApiV1Impl implements TownsteadClientApiV1 {
     private static final int API_VERSION = 1;
-    private static final int API_REVISION = 2;
+    private static final int API_REVISION = 3;
 
     @Override
     public int getApiVersion() {

@@ -8,48 +8,49 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JobRetentionTest {
 
-    private static final long DAY = JobRetention.NO_SITE_GRACE_TICKS;
+    private static final long GONE = JobRetention.BLOCK_GONE_TICKS;
+    private static final long SEAT = JobRetention.SEAT_GRACE_TICKS;
 
     @Test
-    void jobIsKeptForAsLongAsTheVillageHasABlockOfItsType() {
-        assertFalse(JobRetention.mayLose(true, 0, 1));
-        assertFalse(JobRetention.mayLose(true, 0, DAY * 1000),
-                "a failed walk or a lost tie never costs the job");
+    void anUntradedWorkerLosesTheJobSoonAfterTheBlock() {
+        assertFalse(JobRetention.losesJob(false, true, 500, 500 + GONE - 1),
+                "a block put back at once is the same job");
+        assertTrue(JobRetention.losesJob(false, true, 500, 500 + GONE));
+        assertTrue(GONE <= 1200 - 400, "gone within a minute, counting two checks");
     }
 
     @Test
-    void brokenBlockPutBackWithinADayKeepsTheWorker() {
-        assertFalse(JobRetention.mayLose(false, 500, 500));
-        assertFalse(JobRetention.mayLose(false, 500, 500 + DAY - 1));
+    void experienceKeepsTheJob() {
+        assertFalse(JobRetention.losesJob(true, true, 0, GONE * 1000));
+        assertFalse(JobRetention.losesJob(true, false, 0, SEAT * 1000));
     }
 
     @Test
-    void jobEndsADayAfterTheLastBlockIsGone() {
-        assertTrue(JobRetention.mayLose(false, 500, 500 + DAY));
+    void onlyTradesCountAsExperience() {
+        assertTrue(JobRetention.experienced(2));
+        assertFalse(JobRetention.experienced(0), "a rank earned by work brings no trade experience");
     }
 
     @Test
-    void professionsPageShowsWhereAWorkerStands() {
-        assertEquals(JobRetention.WORKING,
-                JobRetention.siteStatus(true, true, true, 0, 50).state());
+    void aWorkerWhoOnlyHadASeatWaitsForTheRoom() {
+        assertFalse(JobRetention.losesJob(false, false, 0, SEAT - 1));
+        assertTrue(JobRetention.losesJob(false, false, 0, SEAT));
+    }
 
-        JobRetention.Status looking = JobRetention.siteStatus(false, true, true, 0, 50);
-        assertEquals(JobRetention.LOOKING, looking.state());
-        assertEquals(-1, looking.endsInTicks(), "a block still exists, so nothing is counting down");
+    @Test
+    void aForgottenBlockIsStillTheirsWhileItStands() {
+        assertTrue(JobRetention.stillTheirs(true, true, false), "a failed walk costs nobody the job");
+        assertTrue(JobRetention.stillTheirs(false, false, false), "an unloaded block cannot be judged");
+        assertFalse(JobRetention.stillTheirs(true, true, true), "two held it and the other one won");
+        assertFalse(JobRetention.stillTheirs(true, false, false));
+    }
 
-        assertEquals(JobRetention.LOOKING,
-                JobRetention.siteStatus(false, false, false, 0, 50).state(),
-                "a worker MCA never unemploys has no countdown either");
-
-        JobRetention.Status ending = JobRetention.siteStatus(false, true, false, 1000, 1000 + 6800);
-        assertEquals(JobRetention.ENDING, ending.state());
-        assertEquals(DAY - 6800, ending.endsInTicks());
-        assertEquals(0, JobRetention.siteStatus(false, true, false, 0, DAY * 3).endsInTicks());
-
+    @Test
+    void professionsPageCountsDownOnlyForSeats() {
         JobRetention.Status seat = JobRetention.seatStatus(true, 1000, 1600);
         assertEquals(JobRetention.ENDING, seat.state());
         assertTrue(seat.seat());
-        assertEquals(JobRetention.SEAT_GRACE_TICKS - 600, seat.endsInTicks());
+        assertEquals(SEAT - 600, seat.endsInTicks());
         assertEquals(JobRetention.WORKING, JobRetention.seatStatus(false, 0, 1600).state());
     }
 

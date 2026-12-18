@@ -28,13 +28,20 @@ import java.util.UUID;
  */
 public final class SeatRoll {
 
-    /** One worker. {@code since} orders seniority; a lower value keeps a seat first. */
+    /**
+     * One worker. {@code since} orders seniority; a lower value keeps a seat first. {@code block}
+     * is the packed position of the job block they hold instead of a seat, or null.
+     */
     public record Tenure(UUID worker, @Nullable ResourceLocation profession,
-                         @Nullable String path, long since) {}
+                         @Nullable String path, long since, @Nullable Long block) {}
 
     /** What a loaded worker looks like right now. */
     public record Present(@Nullable ResourceLocation profession, @Nullable String path,
-                          long since) {}
+                          long since, @Nullable Long block) {
+        public Present(@Nullable ResourceLocation profession, @Nullable String path, long since) {
+            this(profession, path, since, null);
+        }
+    }
 
     private static final Comparator<Tenure> BY_SENIORITY = Comparator
             .comparingLong(Tenure::since)
@@ -63,16 +70,28 @@ public final class SeatRoll {
     /** Adds a worker, or refreshes one. A worker already on the roll keeps their seniority. */
     public boolean enroll(UUID worker, @Nullable ResourceLocation profession,
                           @Nullable String path, long since) {
+        return enroll(worker, profession, path, since, null);
+    }
+
+    /**
+     * As above, for a worker who may hold a job block. Someone who loses their block joins the
+     * queue for seats behind the workers already seated, so a lost block costs nobody else a job.
+     */
+    public boolean enroll(UUID worker, @Nullable ResourceLocation profession,
+                          @Nullable String path, long since, @Nullable Long block) {
         int index = indexOf(worker);
         if (index < 0) {
-            rows.add(new Tenure(worker, profession, path, since));
+            rows.add(new Tenure(worker, profession, path, since, block));
             rows.sort(BY_SENIORITY);
             return true;
         }
         Tenure old = rows.get(index);
-        Tenure next = new Tenure(worker, profession, path, old.since());
+        boolean lostBlock = old.block() != null && block == null;
+        Tenure next = new Tenure(worker, profession, path,
+                lostBlock ? Math.max(since, old.since()) : old.since(), block);
         if (next.equals(old)) return false;
         rows.set(index, next);
+        if (lostBlock) rows.sort(BY_SENIORITY);
         return true;
     }
 
@@ -97,9 +116,20 @@ public final class SeatRoll {
         });
         for (Map.Entry<UUID, Present> entry : working.entrySet()) {
             Present present = entry.getValue();
-            changed |= enroll(entry.getKey(), present.profession(), present.path(), present.since());
+            changed |= enroll(entry.getKey(), present.profession(), present.path(), present.since(),
+                    present.block());
         }
         return changed;
+    }
+
+    /** How many workers hold neither a job block nor one of these seats. */
+    public int withoutPlace(List<ProfessionSites.Site> sites, List<JobSiteProvider> providers,
+                            @Nullable BiPredicate<UUID, ProfessionSites.Site> mayHold) {
+        int count = 0;
+        for (Tenure row : rows) {
+            if (row.block() == null && seatOf(row.worker(), sites, providers, mayHold) < 0) count++;
+        }
+        return count;
     }
 
     /** The site this worker holds, or -1 when there is no seat for them. */
@@ -132,17 +162,19 @@ public final class SeatRoll {
         List<Tenure> hypothetical = new ArrayList<>(rows);
         int index = indexOf(worker);
         if (index >= 0) {
-            hypothetical.set(index, new Tenure(worker, profession, path, rows.get(index).since()));
+            hypothetical.set(index, new Tenure(worker, profession, path, rows.get(index).since(), null));
         } else {
-            hypothetical.add(new Tenure(worker, profession, path, Long.MAX_VALUE));
+            hypothetical.add(new Tenure(worker, profession, path, Long.MAX_VALUE, null));
             hypothetical.sort(BY_SENIORITY);
         }
         return match(hypothetical, worker, sites, providers, mayHold);
     }
 
-    private static int match(List<Tenure> staff, UUID worker, List<ProfessionSites.Site> sites,
+    private static int match(List<Tenure> everyone, UUID worker, List<ProfessionSites.Site> sites,
                              List<JobSiteProvider> providers,
                              @Nullable BiPredicate<UUID, ProfessionSites.Site> mayHold) {
+        // A worker with a job block already has a workplace.
+        List<Tenure> staff = everyone.stream().filter(row -> row.block() == null).toList();
         int asking = -1;
         List<String> paths = new ArrayList<>(staff.size());
         List<ResourceLocation> professions = new ArrayList<>(staff.size());
@@ -179,6 +211,7 @@ public final class SeatRoll {
             if (row.profession() != null) t.putString("profession", row.profession().toString());
             if (row.path() != null) t.putString("path", row.path());
             t.putLong("since", row.since());
+            if (row.block() != null) t.putLong("block", row.block());
             list.add(t);
         }
         tag.put("staff", list);
@@ -195,7 +228,7 @@ public final class SeatRoll {
             roll.rows.add(new Tenure(t.getUUID("worker"),
                     t.contains("profession") ? ResourceLocation.tryParse(t.getString("profession")) : null,
                     t.contains("path") ? t.getString("path") : null,
-                    t.getLong("since")));
+                    t.getLong("since"), t.contains("block") ? t.getLong("block") : null));
         }
         roll.rows.sort(BY_SENIORITY);
         return roll;

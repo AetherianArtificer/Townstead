@@ -23,7 +23,7 @@ import com.aetherianartificer.townstead.api.v1.VillagesApi;
  */
 public final class TownsteadApiV1Impl implements TownsteadApiV1 {
     private static final int API_VERSION = 1;
-    private static final int API_REVISION = 2;
+    private static final int API_REVISION = 3;
 
     private final VillagersApi villagers = new VillagersImpl();
     private final VillagesApi villages = new VillagesImpl();

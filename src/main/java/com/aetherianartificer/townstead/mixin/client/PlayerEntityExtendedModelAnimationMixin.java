@@ -84,6 +84,7 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
                 HumanoidModel<?> shared = (HumanoidModel<?>) (Object) this;
                 com.aetherianartificer.townstead.client.species.BuildProportions.reset(shared);
                 com.aetherianartificer.townstead.client.species.RigWearables.suppressHostBoots(shared, false);
+                McaAnimationBridge.syncOuterLayer(shared);
             }
             return;
         }
@@ -114,6 +115,8 @@ public abstract class PlayerEntityExtendedModelAnimationMixin<T extends LivingEn
             com.aetherianartificer.townstead.client.root.HideFeatures.hide(humanoid,
                     com.aetherianartificer.townstead.client.root.HideFeatures.hiddenGroups(player));
         }
+        // The game copied the outer layer from the limbs before the build moved them.
+        McaAnimationBridge.syncOuterLayer(humanoid);
         String rigBase = com.aetherianartificer.townstead.client.species.RigModels.rigBaseFor(player);
         boolean generic = com.aetherianartificer.townstead.client.species.RigModels.isGeneric(rigBase);
         // Hide the host's mis-fitting boots on a non-humanoid rig by zeroing the leg scale (the worn

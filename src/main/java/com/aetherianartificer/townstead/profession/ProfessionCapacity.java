@@ -64,6 +64,69 @@ public final class ProfessionCapacity {
         return sites;
     }
 
+    private static final java.util.concurrent.ConcurrentHashMap<PostsCacheKey, PostsCacheEntry> BLOCKS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Every job block of a career {@link BlockHiring} handles, indoors and out, in deterministic
+     * order. Each one is a whole job.
+     */
+    static List<BlockPos> jobBlocks(ServerLevel level, Village village, ProfessionDef def) {
+        return blockSites(level, village, def).stream().map(StandaloneSite::post).toList();
+    }
+
+    static List<StandaloneSite> blockSites(ServerLevel level, Village village, ProfessionDef def) {
+        PostsCacheKey key = new PostsCacheKey(
+                level.dimension().location().toString(), village.getId(), def.id());
+        long now = level.getGameTime();
+        PostsCacheEntry cached = BLOCKS_CACHE.get(key);
+        if (cached != null && now < cached.expiresAt()) return cached.sites();
+        List<StandaloneSite> sites = new ArrayList<>();
+        VillagerProfession profession = ProfessionSites.professionFor(def);
+        if (profession != null) {
+            for (BlockPos pos : positions(level, village, profession)) {
+                int provider = blockProvider(level, def, pos);
+                if (provider >= 0 && hasTickets(level, pos)) sites.add(new StandaloneSite(pos, provider));
+            }
+        }
+        BLOCKS_CACHE.put(key, new PostsCacheEntry(List.copyOf(sites), now + POSTS_CACHE_TICKS));
+        return sites;
+    }
+
+    /**
+     * The entry that names this block, or -1 when its own condition rules the block out. A block
+     * another mod added to the same job counts under the first entry, as it does for vanilla.
+     */
+    private static int blockProvider(ServerLevel level, ProfessionDef def, BlockPos pos) {
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+        int first = -1;
+        for (int i = 0; i < def.jobSites().size(); i++) {
+            if (!BlockHiring.isPlain(def.jobSites().get(i))) continue;
+            JobSiteProvider.JobBlock block = (JobSiteProvider.JobBlock) def.jobSites().get(i);
+            if (block.blocks().contains(id)) return block.counts(level, pos) ? i : -1;
+            if (first < 0) first = i;
+        }
+        return first;
+    }
+
+    /** Some feature blocks, such as hives, are points of interest nobody can claim. */
+    private static boolean hasTickets(ServerLevel level, BlockPos pos) {
+        return level.getPoiManager().getType(pos).map(type -> type.value().maxTickets() > 0).orElse(false);
+    }
+
+    private static List<BlockPos> positions(ServerLevel level, Village village, VillagerProfession surface) {
+        return level.getPoiManager().findAll(
+                surface.heldJobSite(),
+                p -> village.isWithinBorder(p, Village.BORDER_MARGIN),
+                new BlockPos(village.getCenter()),
+                128, PoiManager.Occupancy.ANY)
+                .map(BlockPos::immutable)
+                .sorted(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getY)
+                        .thenComparingInt(BlockPos::getZ)
+                        .thenComparingInt(BlockPos::getX))
+                .toList();
+    }
+
     /**
      * Residents holding this career, or a profession that resolves to it. Shared task types do
      * not count: most careers declare {@code craft}, so a mason is not a librarian.
@@ -113,8 +176,7 @@ public final class ProfessionCapacity {
     private static List<StandaloneSite> collectStandaloneSites(
             ServerLevel level, Village village, ProfessionDef def) {
         List<StandaloneSite> sites = new ArrayList<>();
-        BlockPos center = new BlockPos(village.getCenter());
-        PoiManager poiManager = level.getPoiManager();
+        boolean hiresByBlock = BlockHiring.hires(def);
         boolean hasBuildingProvider = def.jobSites().stream()
                 .anyMatch(JobSiteProvider.Building.class::isInstance);
         // Two surfaces sharing a POI type must not double count the same physical block.
@@ -127,25 +189,20 @@ public final class ProfessionCapacity {
             // building hierarchy is different: it is the standalone fallback after the building
             // seats, including feature POIs such as beehives whose max ticket count is zero.
             if (block.via() == null && !hasBuildingProvider && !block.ownsSeats()) continue;
+            // The other profession holds that block itself, one worker each.
+            if (hiresByBlock && block.via() != null) continue;
             VillagerProfession surface = professionById(
                     block.via() == null ? def.id() : block.via());
             if (surface == null || surface == VillagerProfession.NONE) continue;
 
-            List<BlockPos> positions = poiManager.findAll(
-                    surface.heldJobSite(),
-                    p -> village.isWithinBorder(p, Village.BORDER_MARGIN),
-                    center,
-                    128, PoiManager.Occupancy.ANY)
-                    .map(BlockPos::immutable)
+            List<BlockPos> positions = positions(level, village, surface).stream()
+                    .filter(pos -> !hiresByBlock || !hasTickets(level, pos))
                     .filter(pos -> block.blocks().contains(BuiltInRegistries.BLOCK.getKey(
                             level.getBlockState(pos).getBlock())))
                     .filter(pos -> block.counts(level, pos))
                     .filter(pos -> (block.ownsSeats() && !hasBuildingProvider)
                             || !insideAnyBuilding(level, village, pos))
                     .filter(seen::add)
-                    .sorted(java.util.Comparator.<BlockPos>comparingInt(BlockPos::getY)
-                            .thenComparingInt(BlockPos::getZ)
-                            .thenComparingInt(BlockPos::getX))
                     .toList();
 
             for (BlockPos post : groupedAnchors(positions, block.sitesPerWorker())) {

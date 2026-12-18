@@ -29,6 +29,7 @@ public final class ProfessionCarriers {
 
     private record Snapshot(Map<ResourceLocation, ProfessionDef> defs, boolean cookEnabled,
                             List<VillagerProfession> carriers,
+                            Map<VillagerProfession, ProfessionDef> blockHired,
                             java.util.Set<VillagerProfession> seatHired) {}
 
     private static volatile Snapshot snapshot;
@@ -64,6 +65,15 @@ public final class ProfessionCarriers {
         return false;
     }
 
+    /** The seated career that hires through this point of interest as vanilla does, or null. */
+    @Nullable
+    static ProfessionDef blockCareer(Holder<PoiType> poi) {
+        for (Map.Entry<VillagerProfession, ProfessionDef> entry : snapshot().blockHired().entrySet()) {
+            if (entry.getKey().heldJobSite().test(poi)) return entry.getValue();
+        }
+        return null;
+    }
+
     /** {@code original}, minus every job site whose hiring belongs to a seated career. */
     public static Predicate<Holder<PoiType>> excludingOwned(Predicate<Holder<PoiType>> original) {
         return poi -> original.test(poi) && !ownsJobSite(poi);
@@ -82,7 +92,7 @@ public final class ProfessionCarriers {
      * Whether seats, not a job block, hire and release this profession: an enabled seated
      * career's own profession, a carrier of it, or a proprietor one of its buildings reserves a
      * seat for. A seat leaves no job-site memory, so nothing else may read that memory's absence
-     * as unemployment.
+     * as unemployment. Careers {@link BlockHiring} handles are among them.
      */
     public static boolean seatHired(@Nullable VillagerProfession profession) {
         return profession != null && snapshot().seatHired().contains(profession);
@@ -127,6 +137,7 @@ public final class ProfessionCarriers {
             if (profession != null && profession != VillagerProfession.NONE) seatHired.add(profession);
         }
         List<VillagerProfession> carriers = new ArrayList<>();
+        Map<VillagerProfession, ProfessionDef> blockHired = new java.util.HashMap<>();
         // A native career can itself declare grouped job blocks. Exclude its raw POI from
         // vanilla hiring too, otherwise each regulator still creates an additional worker.
         for (ProfessionDef def : defs.values()) {
@@ -134,7 +145,10 @@ public final class ProfessionCarriers {
             VillagerProfession profession = BuiltInRegistries.VILLAGER_PROFESSION
                     .getOptional(def.id()).orElse(null);
             if (profession != null && profession != VillagerProfession.NONE
-                    && profession.heldJobSite() != PoiType.NONE) carriers.add(profession);
+                    && profession.heldJobSite() != PoiType.NONE) {
+                if (BlockHiring.hires(def)) blockHired.put(profession, def);
+                else carriers.add(profession);
+            }
         }
         for (Map.Entry<ResourceLocation, ProfessionDefs.Resolution> entry
                 : ProfessionDefs.compatibility().entrySet()) {
@@ -144,9 +158,10 @@ public final class ProfessionCarriers {
                     .getOptional(entry.getKey()).orElse(null);
             if (profession == null || profession == VillagerProfession.NONE) continue;
             if (profession.heldJobSite() == PoiType.NONE) continue;
-            carriers.add(profession);
+            if (BlockHiring.hires(def)) blockHired.put(profession, def);
+            else carriers.add(profession);
         }
-        Snapshot next = new Snapshot(defs, cookEnabled, List.copyOf(carriers),
+        Snapshot next = new Snapshot(defs, cookEnabled, List.copyOf(carriers), Map.copyOf(blockHired),
                 java.util.Set.copyOf(seatHired));
         snapshot = next;
         return next;

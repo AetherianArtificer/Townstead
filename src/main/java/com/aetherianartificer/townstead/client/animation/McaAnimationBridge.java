@@ -9,9 +9,7 @@ import com.aetherianartificer.townstead.client.animation.emote.loader.EmoteRefle
 import com.aetherianartificer.townstead.client.animation.emote.loader.EmotecraftEventBridge;
 import com.aetherianartificer.townstead.mixin.accessor.VillagerEditorScreenAccessor;
 import net.conczin.mca.client.gui.VillagerEditorScreen;
-//? if neoforge {
-import net.minecraft.client.model.PlayerModel;
-//?} else {
+//? if forge {
 /*import net.conczin.mca.client.model.PlayerEntityExtendedModel;
 import net.conczin.mca.client.model.VillagerEntityModelMCA;
 *///?}
@@ -20,6 +18,7 @@ import net.conczin.mca.entity.ai.relationship.AgeState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.LivingEntity;
 import org.joml.Quaternionf;
@@ -423,6 +422,16 @@ public final class McaAnimationBridge {
         *///?}
     }
 
+    /** Puts a player model's jacket, sleeves and trousers back on the limbs they cover. */
+    public static void syncOuterLayer(HumanoidModel<?> model) {
+        if (!(model instanceof PlayerModel<?> playerModel)) return;
+        playerModel.leftPants.copyFrom(playerModel.leftLeg);
+        playerModel.rightPants.copyFrom(playerModel.rightLeg);
+        playerModel.leftSleeve.copyFrom(playerModel.leftArm);
+        playerModel.rightSleeve.copyFrom(playerModel.rightArm);
+        playerModel.jacket.copyFrom(playerModel.body);
+    }
+
     private static void syncMcaDependentParts(
             HumanoidModel<?> model,
             ModelPart breasts,
@@ -432,13 +441,7 @@ public final class McaAnimationBridge {
     ) {
         model.hat.copyFrom(model.head);
         //? if neoforge {
-        if (model instanceof PlayerModel<?> playerModel) {
-            playerModel.leftPants.copyFrom(playerModel.leftLeg);
-            playerModel.rightPants.copyFrom(playerModel.rightLeg);
-            playerModel.leftSleeve.copyFrom(playerModel.leftArm);
-            playerModel.rightSleeve.copyFrom(playerModel.rightArm);
-            playerModel.jacket.copyFrom(playerModel.body);
-        }
+        syncOuterLayer(model);
         //?} else {
         /*if (model instanceof VillagerEntityModelMCA<?> villagerModel) {
             villagerModel.leftLegwear.copyFrom(villagerModel.leftLeg);
@@ -449,11 +452,7 @@ public final class McaAnimationBridge {
             syncBreasts(breasts, model.body, localOffsetX, localOffsetY, localOffsetZ);
             villagerModel.breastsWear.copyFrom(villagerModel.breasts);
         } else if (model instanceof PlayerEntityExtendedModel<?> playerModel) {
-            playerModel.leftPants.copyFrom(playerModel.leftLeg);
-            playerModel.rightPants.copyFrom(playerModel.rightLeg);
-            playerModel.leftSleeve.copyFrom(playerModel.leftArm);
-            playerModel.rightSleeve.copyFrom(playerModel.rightArm);
-            playerModel.jacket.copyFrom(playerModel.body);
+            syncOuterLayer(model);
             syncBreasts(breasts, model.body, localOffsetX, localOffsetY, localOffsetZ);
             playerModel.breastsWear.copyFrom(playerModel.breasts);
         }

@@ -1,8 +1,11 @@
 package com.aetherianartificer.townstead.mixin.client;
 
+import com.aetherianartificer.townstead.client.species.BuildProportions;
 import com.aetherianartificer.townstead.client.species.RigWearables;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.layers.ElytraLayer;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,5 +43,20 @@ public abstract class ElytraLayerWearableMixin {
                                         float partialTick, float ageInTicks, float netHeadYaw, float headPitch,
                                         CallbackInfo ci) {
         RigWearables.applyItem(entity, "");
+    }
+
+    // A build with a shortened torso wears it lower; inside the layer's own push, so nothing leaks.
+    //? if neoforge {
+    @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER), require = 0)
+    //?} else {
+    /*@Inject(method = "m_6494_(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", remap = false, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;m_85836_()V", shift = At.Shift.AFTER), require = 0)
+    *///?}
+    private void townstead$hangElytra(PoseStack pose, MultiBufferSource buffers, int light,
+                                      LivingEntity entity, float limbSwing, float limbSwingAmount,
+                                      float partialTick, float ageInTicks, float netHeadYaw, float headPitch,
+                                      CallbackInfo ci) {
+        if (((RenderLayer<?, ?>) (Object) this).getParentModel() instanceof HumanoidModel<?> model) {
+            BuildProportions.hangOnBack(pose, model, entity);
+        }
     }
 }

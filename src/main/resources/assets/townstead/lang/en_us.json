@@ -744,7 +744,7 @@
   "townstead.configuration.dialogue.storyMarks": "Story Marks",
   "townstead.configuration.dialogue.storyMarks.tooltip": "Show a speech mark over villagers who have something for you.",
   "townstead.configuration.dialogue.storyMarkStyle": "Story Mark Style",
-  "townstead.configuration.dialogue.storyMarkStyle.tooltip": "Auto uses Stoneborn when that resource pack is on, else Bright. Bright is a white bubble, Parchment warm paper and ink, Ember a dark bubble with a glowing mark, Stoneborn a stone plaque.",
+  "townstead.configuration.dialogue.storyMarkStyle.tooltip": "Auto uses Stoneborn when that resource pack is on, else Bright. Bright uses a white bubble. Bookish uses ink on warm paper. Ember glows against a dark bubble. Stoneborn uses a stone plaque.",
   "townstead.configuration.dialogue.showVillagerAge": "Show Villager Age",
   "townstead.configuration.dialogue.showVillagerAge.tooltip": "Show a villager's age on the interact screen and in the villager editor.",
   "townstead.hunger.label": "Hunger: %s",

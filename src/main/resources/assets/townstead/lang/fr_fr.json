@@ -731,7 +731,7 @@
   "townstead.configuration.dialogue.storyMarks": "Marques d'histoire",
   "townstead.configuration.dialogue.storyMarks.tooltip": "Affiche une marque de parole au-dessus des villageois qui ont quelque chose pour vous.",
   "townstead.configuration.dialogue.storyMarkStyle": "Style des marques d'histoire",
-  "townstead.configuration.dialogue.storyMarkStyle.tooltip": "Auto utilise Stoneborn quand ce pack de ressources est actif, sinon Bright. Bright est une bulle blanche, Parchment du papier chaud et de l'encre, Ember une bulle sombre à la marque luisante, Stoneborn une plaque de pierre.",
+  "townstead.configuration.dialogue.storyMarkStyle.tooltip": "Auto utilise Stoneborn quand ce pack de ressources est actif, sinon Bright. Bright affiche une bulle blanche. Livresque imite l'encre sur du papier crème. Ember affiche une marque lumineuse sur une bulle sombre. Stoneborn utilise une plaque de pierre.",
   "townstead.configuration.dialogue.showVillagerAge": "Afficher l'âge des villageois",
   "townstead.configuration.dialogue.showVillagerAge.tooltip": "Affiche l'âge d'un villageois dans l'écran d'interaction et dans l'éditeur de villageois.",
   "townstead.hunger.label": "Faim : %s",

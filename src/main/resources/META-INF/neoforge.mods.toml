@@ -35,10 +35,9 @@ side = "BOTH"
 [[dependencies.townstead]]
 modId = "mca"
 type = "required"
-# Published installs support exactly the MCA release recorded above. The second singleton is the
-# snapshot version used to build/test that release. Future MCA releases remain unsupported until
-# this version range is updated.
-versionRange = "[${mca_development_version}],[${mca_version}]"
+# Only the MCA releases Townstead was tested with. Newer ones stay unsupported until they are
+# added to this range.
+versionRange = "${mca_range}"
 ordering = "AFTER"
 side = "BOTH"
 

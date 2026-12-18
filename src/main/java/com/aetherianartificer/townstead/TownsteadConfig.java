@@ -921,7 +921,7 @@ public final class TownsteadConfig {
                 .define("showStoryMarks", true);
         STORY_MARK_STYLE = clientBuilder
                 .translation("townstead.configuration.dialogue.storyMarkStyle")
-                .comment("How story marks look: AUTO (Stoneborn when that resource pack is on, else Bright), BRIGHT (a white bubble), PARCHMENT (warm paper and ink), EMBER (a dark bubble with a glowing mark) or STONEBORN (a stone plaque).")
+                .comment("How story marks look: AUTO (Stoneborn when that resource pack is on, else Bright), BRIGHT (a white bubble), PARCHMENT (Bookish, warm paper and ink), EMBER (a dark bubble with a glowing mark) or STONEBORN (a stone plaque).")
                 .defineEnum("storyMarkStyle", com.aetherianartificer.townstead.client.story.StoryMarkStyle.AUTO);
         SHOW_VILLAGER_AGE = clientBuilder
                 .translation("townstead.configuration.dialogue.showVillagerAge")
